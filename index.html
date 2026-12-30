@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#FFF6EC" />
+  <title>เซียมซีคนสู้งาน 2027 | รพ.สมิติเวชชลบุรี</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&family=Mali:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Ambient Floating Petals & Sparkles Canvas -->
+  <canvas id="ambientCanvas" aria-hidden="true"></canvas>
+  <!-- Celebration Confetti Canvas -->
+  <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+
+  <!-- Top Utility Bar -->
+  <header class="topbar">
+    <div class="brand-pill">
+      <span class="brand-dot"></span>
+      <span>HAPPY NEW YEAR 2027</span>
+    </div>
+    <button id="soundToggle" class="icon-btn" type="button" aria-label="เปิด/ปิดเสียงเอฟเฟกต์" title="เปิด/ปิดเสียง">
+      <svg id="iconSoundOn" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      </svg>
+      <svg id="iconSoundOff" class="hidden" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <line x1="23" y1="9" x2="17" y2="15"></line>
+        <line x1="17" y1="9" x2="23" y2="15"></line>
+      </svg>
+    </button>
+  </header>
+
+  <main class="app-shell">
+    <!-- Decorative Hanging Festive Garland -->
+    <div class="shrine-garland" aria-hidden="true">
+      <div class="rope"></div>
+      <div class="tassel t-left"></div>
+      <div class="lantern-mini"><span>福</span></div>
+      <div class="tassel t-right"></div>
+    </div>
+
+    <!-- SCREEN 1: INTRO & ROLE MODE SELECTION -->
+    <section id="screenIntro" class="screen active">
+      <div class="hero-badge">✨ ของขวัญส่งท้ายปี แด่คนเก่งของเรา ✨</div>
+      <h1 class="hero-title">
+        เซียมซี<span class="accent-coral">คนสู้งาน</span>
+        <span class="year-pill">2027</span>
+      </h1>
+      <p class="hero-subtitle">
+        เช็กดวงพลังบวก 100% รับปีใหม่<br />
+        ฉบับพี่น้องชาว <strong>รพ.สมิติเวชชลบุรี</strong>
+      </p>
+
+      <!-- Mini Floating Mascot / Omikuji Preview -->
+      <div class="intro-illustration" aria-hidden="true">
+        <div class="glow-halo"></div>
+        <div class="floating-charm charm-1">🌸</div>
+        <div class="floating-charm charm-2">✨</div>
+        <div class="floating-charm charm-3">🍀</div>
+        <svg class="hero-cylinder-svg" viewBox="0 0 180 200">
+          <defs>
+            <linearGradient id="woodGradHero" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#E6A96B" />
+              <stop offset="45%" stop-color="#F6C88F" />
+              <stop offset="100%" stop-color="#D48D4B" />
+            </linearGradient>
+            <linearGradient id="redRibbon" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#FF6B57" />
+              <stop offset="100%" stop-color="#E0463A" />
+            </linearGradient>
+          </defs>
+          <!-- Sticks peeking out -->
+          <g class="hero-sticks">
+            <rect x="66" y="18" width="9" height="60" rx="4" fill="#FBE0B4" stroke="#C88242" stroke-width="1.5" transform="rotate(-10 70 55)" />
+            <rect x="85" y="10" width="10" height="65" rx="4" fill="#FFE8C2" stroke="#C88242" stroke-width="1.5" />
+            <rect x="97" y="14" width="10" height="14" rx="2" fill="#FF6B57" transform="rotate(8 103 55)" />
+            <rect x="103" y="20" width="9" height="60" rx="4" fill="#FBE0B4" stroke="#C88242" stroke-width="1.5" transform="rotate(11 107 55)" />
+            <rect x="85" y="10" width="10" height="14" rx="2" fill="#FF5A4E" />
+          </g>
+          <!-- Cylinder Body -->
+          <ellipse cx="90" cy="56" rx="44" ry="12" fill="#8C5327" />
+          <path d="M46 56 L52 172 C52 183 128 183 128 172 L134 56 Z" fill="url(#woodGradHero)" stroke="#B87339" stroke-width="2" />
+          <ellipse cx="90" cy="56" rx="44" ry="11" fill="none" stroke="#FCE3BA" stroke-width="2.5" />
+          <!-- Gold Rings -->
+          <path d="M48 86 Q90 96 132 86" fill="none" stroke="#F4B43A" stroke-width="5" stroke-linecap="round" />
+          <path d="M51 148 Q90 158 129 148" fill="none" stroke="#F4B43A" stroke-width="5" stroke-linecap="round" />
+          <!-- Festive Front Plaque -->
+          <rect x="70" y="94" width="40" height="50" rx="8" fill="url(#redRibbon)" stroke="#FFD670" stroke-width="2" />
+          <text x="90" y="117" text-anchor="middle" fill="#FFF9ED" font-family="Kanit, sans-serif" font-weight="700" font-size="13">โชคดี</text>
+          <text x="90" y="134" text-anchor="middle" fill="#FFE082" font-family="Kanit, sans-serif" font-weight="700" font-size="12">2027</text>
+        </svg>
+      </div>
+
+      <div class="mode-selector-card">
+        <p class="mode-label">เลือกสายงานของคุณ (เพื่อให้ดวงแม่นตรงใจ!)</p>
+        <div class="mode-grid" role="radiogroup" aria-label="เลือกสายงาน">
+          <button type="button" class="mode-chip selected" data-mode="all">
+            <span class="mode-emoji">🌟</span>
+            <span class="mode-text">
+              <strong>รวมคนสู้งานทุกสาย</strong>
+              <small>สุ่มครบทุกความปัง</small>
+            </span>
+          </button>
+          <button type="button" class="mode-chip" data-mode="frontline">
+            <span class="mode-emoji">🩺</span>
+            <span class="mode-text">
+              <strong>สายด่านหน้า & วอร์ด</strong>
+              <small>แพทย์ พยาบาล ผู้ช่วยฯ</small>
+            </span>
+          </button>
+          <button type="button" class="mode-chip" data-mode="support">
+            <span class="mode-emoji">🧪</span>
+            <span class="mode-text">
+              <strong>สายสนับสนุนการแพทย์</strong>
+              <small>เภสัช แล็บ รังสี กายภาพ ฯลฯ</small>
+            </span>
+          </button>
+          <button type="button" class="mode-chip" data-mode="backoffice">
+            <span class="mode-emoji">💼</span>
+            <span class="mode-text">
+              <strong>สายเบื้องหลังพลังแกร่ง</strong>
+              <small>ออฟฟิศ IT ช่าง บริการ ฯลฯ</small>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <button id="btnStartShake" type="button" class="primary-cta">
+        <span>ตั้งจิตอธิษฐาน แล้วไปเขย่าเลย!</span>
+        <span class="cta-arrow">→</span>
+      </button>
+
+      <p class="privacy-note">🔒 ไม่ต้องล็อกอิน • ไม่เก็บข้อมูลส่วนบุคคล • พลังบวก 100%</p>
+    </section>
+
+    <!-- SCREEN 2: INTERACTIVE SHAKE & GACHA CHARGE -->
+    <section id="screenShake" class="screen">
+      <button id="btnBackIntro" type="button" class="back-link">← เปลี่ยนสายงาน</button>
+
+      <div class="shake-header">
+        <span id="selectedModeBadge" class="selected-mode-pill">🌟 รวมคนสู้งานทุกสาย</span>
+        <h2 class="shake-title">ตั้งจิตอธิษฐานรับปี 2027</h2>
+        <p id="shakeHintText" class="shake-subtitle">กดปุ่มค้างไว้ (หรือเขย่ามือถือ) เพื่อเสี่ยงเซียมซี!</p>
+      </div>
+
+      <!-- Interactive Cylinder Stage -->
+      <div class="shake-stage" id="cylinderTouchZone">
+        <!-- Circular Charge Progress Ring -->
+        <svg class="charge-ring-svg" viewBox="0 0 260 260">
+          <circle class="ring-track" cx="130" cy="130" r="114" />
+          <circle id="chargeRingBar" class="ring-progress" cx="130" cy="130" r="114" />
+        </svg>
+
+        <!-- Aura Burst Behind Cylinder -->
+        <div id="chargeAura" class="charge-aura"></div>
+
+        <!-- Ejecting Golden Winning Stick -->
+        <div id="flyingStick" class="flying-stick" aria-hidden="true">
+          <div class="stick-tip"></div>
+          <span id="flyingStickNum">ใบที่ 1</span>
+        </div>
+
+        <!-- Main Animated Omikuji Cylinder -->
+        <div id="cylinderWrapper" class="cylinder-wrapper">
+          <svg class="main-cylinder-svg" viewBox="0 0 200 230">
+            <defs>
+              <linearGradient id="woodMain" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#DF9A57" />
+                <stop offset="40%" stop-color="#F9CE96" />
+                <stop offset="75%" stop-color="#EEB473" />
+                <stop offset="100%" stop-color="#C97E3D" />
+              </linearGradient>
+              <linearGradient id="plaqueGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#FF6F59" />
+                <stop offset="100%" stop-color="#D93B30" />
+              </linearGradient>
+            </defs>
+
+            <!-- Animated Rattle Sticks Inside -->
+            <g id="rattleSticks" class="rattle-sticks">
+              <g class="stick s1">
+                <rect x="68" y="18" width="10" height="72" rx="4" fill="#FBE0B4" stroke="#B97538" stroke-width="1.5" transform="rotate(-12 73 70)" />
+                <rect x="62" y="18" width="10" height="14" rx="3" fill="#FF6B57" transform="rotate(-12 73 70)" />
+              </g>
+              <g class="stick s2">
+                <rect x="83" y="10" width="11" height="76" rx="4" fill="#FFF0D2" stroke="#B97538" stroke-width="1.5" transform="rotate(-3 88 70)" />
+                <rect x="82" y="10" width="11" height="15" rx="3" fill="#F5B335" transform="rotate(-3 88 70)" />
+              </g>
+              <g class="stick s3">
+                <rect x="98" y="8" width="11" height="78" rx="4" fill="#FFE6BC" stroke="#B97538" stroke-width="1.5" transform="rotate(4 103 70)" />
+                <rect x="99" y="8" width="11" height="15" rx="3" fill="#FF5A4E" transform="rotate(4 103 70)" />
+              </g>
+              <g class="stick s4">
+                <rect x="114" y="17" width="10" height="72" rx="4" fill="#FBE0B4" stroke="#B97538" stroke-width="1.5" transform="rotate(13 119 70)" />
+                <rect x="120" y="18" width="10" height="14" rx="3" fill="#FF6B57" transform="rotate(13 119 70)" />
+              </g>
+            </g>
+
+            <!-- Mouth Dark Interior -->
+            <ellipse cx="100" cy="66" rx="50" ry="14" fill="#77411B" />
+
+            <!-- Cylinder Front Body -->
+            <path d="M50 66 L58 198 C58 212 142 212 142 198 L150 66 Z" fill="url(#woodMain)" stroke="#B56E33" stroke-width="2.2" />
+            <ellipse cx="100" cy="66" rx="50" ry="13" fill="none" stroke="#FFE7C2" stroke-width="3" />
+
+            <!-- Decorative Braided Gold Bands -->
+            <path d="M52 100 Q100 112 148 100" fill="none" stroke="#F3AF32" stroke-width="6" stroke-linecap="round" />
+            <path d="M56 172 Q100 184 144 172" fill="none" stroke="#F3AF32" stroke-width="6" stroke-linecap="round" />
+
+            <!-- Red & Gold Blessing Plaque -->
+            <rect x="74" y="108" width="52" height="62" rx="10" fill="url(#plaqueGrad)" stroke="#FFE083" stroke-width="2.5" />
+            <text x="100" y="134" text-anchor="middle" fill="#FFFDF8" font-family="Kanit, sans-serif" font-weight="700" font-size="15">เซียมซี</text>
+            <text x="100" y="154" text-anchor="middle" fill="#FFE28A" font-family="Kanit, sans-serif" font-weight="700" font-size="13">มหาเฮง</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Charge Meter & Hold Button -->
+      <div class="shake-controls">
+        <div class="charge-status-row">
+          <span>พลังอธิษฐาน</span>
+          <strong id="chargePercentText">0%</strong>
+        </div>
+        <div class="charge-bar-bg">
+          <div id="chargeBarFill" class="charge-bar-fill"></div>
+        </div>
+
+        <button id="btnHoldShake" type="button" class="hold-shake-btn">
+          <span class="btn-pulse-ring"></span>
+          <span class="hold-icon">🎋</span>
+          <span id="holdBtnLabel">กดค้างเพื่อเขย่าเซียมซี!</span>
+        </button>
+
+        <button id="btnQuickTap" type="button" class="quick-tap-link">
+          หรือแตะที่นี่รัวๆ / เขย่ามือถือก็ได้นะ ✨
+        </button>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: 3D HOLOGRAPHIC FORTUNE CARD REVEAL -->
+    <section id="screenResult" class="screen">
+      <div class="result-top-hint">
+        <span>✨ แตะลากบนการ์ดเพื่อส่องประกายแสงมงคล 3 มิติ ✨</span>
+      </div>
+
+      <!-- 3D Perspective Stage -->
+      <div class="card-3d-stage" id="cardStage">
+        <div class="card-flipper" id="cardFlipper">
+          <!-- Card Back (Shown briefly during 3D flip) -->
+          <div class="omikuji-card card-back">
+            <div class="card-back-pattern">
+              <div class="back-emblem">
+                <span>福</span>
+                <small>2027</small>
+              </div>
+              <p>เซียมซีคนสู้งาน</p>
+            </div>
+          </div>
+
+          <!-- Card Front (Main Fortune Slip) -->
+          <article class="omikuji-card card-front" id="fortuneCard" data-rarity="SSR">
+            <!-- Holographic Shine Overlay -->
+            <div class="holo-glare" id="holoGlare"></div>
+
+            <!-- Traditional Omikuji Corner Ornaments -->
+            <div class="card-inner-frame">
+              <!-- Header Row: Main Stick Number & Rarity Badge -->
+              <div class="slip-header">
+                <div class="stick-number-pill">
+                  <span class="bamboo-dot">🎋</span>
+                  <span id="resStickNumber">เซียมซีใบที่ ๑๘</span>
+                </div>
+                <div id="resRarityBadge" class="rarity-badge rarity-ssr">
+                  SSR • ดวงมหาเฮง
+                </div>
+              </div>
+
+              <!-- Title / Persona -->
+              <div class="slip-hero">
+                <div id="resEmoji" class="slip-emoji">🌟</div>
+                <p class="slip-kicker">ฉายามงคลประจำปี 2027</p>
+                <h2 id="resTitle" class="slip-title">เทพเจ้าแห่งความราบรื่น</h2>
+              </div>
+
+              <!-- Main Prophecy Copy -->
+              <div class="slip-prophecy-box">
+                <p id="resProphecy" class="slip-prophecy">
+                  ปีนี้ไม่ว่างานจะถาโถมแค่ไหน คุณจะมีสกิลหลบหลีกดราม่าและเคลียร์ทุกเคสจบไวอย่างน่าอัศจรรย์ เพื่อนร่วมงานรักใคร่ ผู้ใหญ่เห็นคุณค่า!
+                </p>
+              </div>
+
+              <!-- 3 Animated Power Bars -->
+              <div class="slip-stats">
+                <div class="stat-row">
+                  <div class="stat-label-line">
+                    <span>⚡ หน้างานราบรื่น เคสชิลล์</span>
+                    <strong id="statVal1">98%</strong>
+                  </div>
+                  <div class="stat-track"><div id="statBar1" class="stat-fill fill-coral"></div></div>
+                </div>
+                <div class="stat-row">
+                  <div class="stat-label-line">
+                    <span>💪 สุขภาพดี หลังไม่ปวด</span>
+                    <strong id="statVal2">95%</strong>
+                  </div>
+                  <div class="stat-track"><div id="statBar2" class="stat-fill fill-gold"></div></div>
+                </div>
+                <div class="stat-row">
+                  <div class="stat-label-line">
+                    <span>🍀 โชคลาภ & ของอร่อยเต็มโต๊ะ</span>
+                    <strong id="statVal3">99%</strong>
+                  </div>
+                  <div class="stat-track"><div id="statBar3" class="stat-fill fill-mint"></div></div>
+                </div>
+              </div>
+
+              <!-- Lucky Item & Mood Booster -->
+              <div class="lucky-item-box">
+                <span class="lucky-tag">🎁 ไอเทมเสริมพลังสู้งาน</span>
+                <p id="resLuckyItem" class="lucky-item-text">ปากกาลูกลื่นหมึกเข้มด้ามที่ไม่มีใครยืม</p>
+              </div>
+
+              <!-- Subtle Single-Line Poetic Lucky Number Sentence (No explicit 'lucky number' label) -->
+              <div class="whisper-line-wrap">
+                <p id="resWhisperLine" class="whisper-line">
+                  ✦ ดาวกำลังใจดวงที่ 249 ส่องแสงอวยพรคุณอยู่เสมอ ✦
+                </p>
+              </div>
+
+              <!-- Official Hospital New Year Greeting Footer -->
+              <footer class="slip-footer">
+                <div class="footer-divider"><span>✿</span></div>
+                <p class="hospital-greeting">
+                  สวัสดีปีใหม่ 2027 แด่คนสู้งานชาว รพ.สมิติเวชชลบุรี
+                </p>
+              </footer>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <!-- Result Actions -->
+      <div class="result-actions">
+        <button id="btnSaveImage" type="button" class="primary-cta save-cta">
+          <span>📸 บันทึกภาพการ์ด / แชร์ลง LINE</span>
+        </button>
+        <button id="btnPlayAgain" type="button" class="secondary-cta">
+          <span>🎋 เขย่าใหม่อีกใบ (เลขไม่ซ้ำ!)</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- White Flash Transition Overlay -->
+  <div id="flashOverlay" class="flash-overlay" aria-hidden="true"></div>
+
+  <!-- Toast Notification -->
+  <div id="toastMsg" class="toast-msg" role="status" aria-live="polite"></div>
+
+  <script src="fortunes.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
