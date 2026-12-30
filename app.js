@@ -1,0 +1,1011 @@
+(function () {
+  "use strict";
+
+  // ==================== STATE & NON-REPEATING POOLS ====================
+  const STORAGE_NUMS_KEY = "siamsi2027_used_numbers_v1";
+  const STORAGE_SLIPS_KEY = "siamsi2027_used_slips_v1";
+
+  let selectedMode = "all";
+  let soundEnabled = true;
+  let audioCtx = null;
+
+  let chargeProgress = 0; // 0 .. 100
+  let isHolding = false;
+  let isRevealing = false;
+  let holdRafId = null;
+  let lastRattleTick = 0;
+
+  let currentResult = null; // { fortune, whisperLine, secretNumber }
+
+  const MODE_LABELS = {
+    all: "🌟 รวมคนสู้งานทุกสาย",
+    frontline: "🩺 สายด่านหน้า & วอร์ด",
+    support: "🧪 สายสนับสนุนการแพทย์",
+    backoffice: "💼 สายเบื้องหลังพลังแกร่ง"
+  };
+
+  function loadUsedSet(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return new Set();
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? new Set(arr) : new Set();
+    } catch (_) {
+      return new Set();
+    }
+  }
+
+  function saveUsedSet(key, setObj) {
+    try {
+      localStorage.setItem(key, JSON.stringify(Array.from(setObj)));
+    } catch (_) {
+      // Ignore private browsing quota issues
+    }
+  }
+
+  const usedNumbers = loadUsedSet(STORAGE_NUMS_KEY);
+  const usedSlipIds = loadUsedSet(STORAGE_SLIPS_KEY);
+
+  // Pick a non-repeating fortune matching selectedMode
+  function drawUniqueFortune(mode) {
+    const all = window.SIAMSI_FORTUNES || [];
+    const pool = mode === "all" ? all : all.filter((f) => f.category === mode);
+    let available = pool.filter((f) => !usedSlipIds.has(f.id));
+
+    // Reset slip pool for this category only when all slips in the category were seen
+    if (available.length === 0) {
+      pool.forEach((f) => usedSlipIds.delete(f.id));
+      available = pool.slice();
+    }
+
+    const chosen = available[Math.floor(Math.random() * available.length)];
+    usedSlipIds.add(chosen.id);
+    saveUsedSet(STORAGE_SLIPS_KEY, usedSlipIds);
+    return chosen;
+  }
+
+  // Generate a non-repeating 2-digit or 3-digit number embedded into a 1-line poetic sentence
+  function drawUniqueWhisperLine() {
+    // Total possible: 100 two-digit ('00'..'99') + 1000 three-digit ('000'..'999') = 1100
+    if (usedNumbers.size >= 1050) {
+      usedNumbers.clear();
+    }
+
+    let numStr = "";
+    let guard = 0;
+    while (guard < 500) {
+      guard++;
+      const isThreeDigit = Math.random() < 0.5;
+      if (isThreeDigit) {
+        const n = Math.floor(Math.random() * 1000);
+        numStr = String(n).padStart(3, "0");
+      } else {
+        const n = Math.floor(Math.random() * 100);
+        numStr = String(n).padStart(2, "0");
+      }
+      if (!usedNumbers.has(numStr) && numStr !== "00" && numStr !== "000") {
+        break;
+      }
+    }
+
+    usedNumbers.add(numStr);
+    saveUsedSet(STORAGE_NUMS_KEY, usedNumbers);
+
+    const startsWithZero = numStr.startsWith("0");
+    const templates = startsWithZero
+      ? window.WHISPER_TEMPLATES_CODE
+      : window.WHISPER_TEMPLATES_GENERAL;
+    const tpl = templates[Math.floor(Math.random() * templates.length)];
+    const sentence = tpl.replace("{n}", numStr);
+
+    return {
+      secretNumber: numStr,
+      whisperLine: `✦ ${sentence} ✦`
+    };
+  }
+
+  // ==================== WEB AUDIO SYNTHESIZER ====================
+  function ensureAudio() {
+    if (!soundEnabled) return null;
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playTapSound() {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(520, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(760, ctx.currentTime + 0.06);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.07);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.075);
+  }
+
+  // Warm wooden bamboo stick clack sound
+  function playBambooRattle(progressRatio) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    const baseFreq = 320 + progressRatio * 240 + (Math.random() * 90 - 45);
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.58, now + 0.055);
+
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(900 + progressRatio * 400, now);
+    filter.Q.setValueAtTime(3.2, now);
+
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + 0.065);
+  }
+
+  // Festive Gacha Reveal Chime Arpeggio
+  function playRevealFanfare(rarity) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = rarity === "UR"
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.5]
+      : [523.25, 659.25, 783.99, 1046.5];
+
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const t = now + idx * 0.085;
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.13, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.58);
+    });
+  }
+
+  // ==================== DOM ELEMENTS ====================
+  const screenIntro = document.getElementById("screenIntro");
+  const screenShake = document.getElementById("screenShake");
+  const screenResult = document.getElementById("screenResult");
+
+  const soundToggle = document.getElementById("soundToggle");
+  const iconSoundOn = document.getElementById("iconSoundOn");
+  const iconSoundOff = document.getElementById("iconSoundOff");
+
+  const modeChips = document.querySelectorAll(".mode-chip");
+  const btnStartShake = document.getElementById("btnStartShake");
+  const btnBackIntro = document.getElementById("btnBackIntro");
+  const selectedModeBadge = document.getElementById("selectedModeBadge");
+
+  const cylinderTouchZone = document.getElementById("cylinderTouchZone");
+  const cylinderWrapper = document.getElementById("cylinderWrapper");
+  const chargeRingBar = document.getElementById("chargeRingBar");
+  const chargeAura = document.getElementById("chargeAura");
+  const chargePercentText = document.getElementById("chargePercentText");
+  const chargeBarFill = document.getElementById("chargeBarFill");
+  const btnHoldShake = document.getElementById("btnHoldShake");
+  const holdBtnLabel = document.getElementById("holdBtnLabel");
+  const btnQuickTap = document.getElementById("btnQuickTap");
+  const flyingStick = document.getElementById("flyingStick");
+  const flyingStickNum = document.getElementById("flyingStickNum");
+  const flashOverlay = document.getElementById("flashOverlay");
+
+  const cardStage = document.getElementById("cardStage");
+  const cardFlipper = document.getElementById("cardFlipper");
+  const fortuneCard = document.getElementById("fortuneCard");
+  const holoGlare = document.getElementById("holoGlare");
+
+  const resStickNumber = document.getElementById("resStickNumber");
+  const resRarityBadge = document.getElementById("resRarityBadge");
+  const resEmoji = document.getElementById("resEmoji");
+  const resTitle = document.getElementById("resTitle");
+  const resProphecy = document.getElementById("resProphecy");
+  const statVal1 = document.getElementById("statVal1");
+  const statVal2 = document.getElementById("statVal2");
+  const statVal3 = document.getElementById("statVal3");
+  const statBar1 = document.getElementById("statBar1");
+  const statBar2 = document.getElementById("statBar2");
+  const statBar3 = document.getElementById("statBar3");
+  const resLuckyItem = document.getElementById("resLuckyItem");
+  const resWhisperLine = document.getElementById("resWhisperLine");
+
+  const btnSaveImage = document.getElementById("btnSaveImage");
+  const btnPlayAgain = document.getElementById("btnPlayAgain");
+  const toastMsg = document.getElementById("toastMsg");
+
+  function showToast(text) {
+    toastMsg.textContent = text;
+    toastMsg.classList.add("show");
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => {
+      toastMsg.classList.remove("show");
+    }, 2600);
+  }
+
+  function showScreen(target) {
+    [screenIntro, screenShake, screenResult].forEach((el) => {
+      el.classList.toggle("active", el === target);
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // ==================== SOUND & MODE CONTROLS ====================
+  soundToggle.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    iconSoundOn.classList.toggle("hidden", !soundEnabled);
+    iconSoundOff.classList.toggle("hidden", soundEnabled);
+    if (soundEnabled) playTapSound();
+    showToast(soundEnabled ? "🔊 เปิดเสียงเอฟเฟกต์แล้ว" : "🔇 ปิดเสียงเอฟเฟกต์แล้ว");
+  });
+
+  modeChips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      playTapSound();
+      modeChips.forEach((c) => c.classList.remove("selected"));
+      chip.classList.add("selected");
+      selectedMode = chip.dataset.mode || "all";
+    });
+  });
+
+  btnStartShake.addEventListener("click", () => {
+    playTapSound();
+    requestMotionPermissionIfNeeded();
+    resetShakeStage();
+    selectedModeBadge.textContent = MODE_LABELS[selectedMode] || MODE_LABELS.all;
+    showScreen(screenShake);
+  });
+
+  btnBackIntro.addEventListener("click", () => {
+    if (isRevealing) return;
+    playTapSound();
+    stopHolding();
+    showScreen(screenIntro);
+  });
+
+  // ==================== SHAKE & CHARGE MECHANICS ====================
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 114; // ~716.28
+
+  function updateChargeVisuals() {
+    const clamped = Math.max(0, Math.min(100, chargeProgress));
+    const ratio = clamped / 100;
+    const offset = RING_CIRCUMFERENCE * (1 - ratio);
+    chargeRingBar.style.strokeDashoffset = offset.toFixed(1);
+    chargeBarFill.style.width = `${clamped.toFixed(0)}%`;
+    chargePercentText.textContent = `${Math.round(clamped)}%`;
+
+    chargeAura.style.transform = `scale(${0.75 + ratio * 0.62})`;
+    chargeAura.style.opacity = (0.35 + ratio * 0.65).toFixed(2);
+  }
+
+  function resetShakeStage() {
+    chargeProgress = 0;
+    isHolding = false;
+    isRevealing = false;
+    cylinderWrapper.classList.remove("is-shaking");
+    flyingStick.classList.remove("eject");
+    btnHoldShake.classList.remove("pressing");
+    holdBtnLabel.textContent = "กดค้างเพื่อเขย่าเซียมซี!";
+    updateChargeVisuals();
+  }
+
+  function tickHoldCharge(timestamp) {
+    if (!isHolding || isRevealing) return;
+
+    chargeProgress = Math.min(100, chargeProgress + 1.45);
+    updateChargeVisuals();
+
+    // Dynamic rattle sound & subtle haptic feedback
+    const rattleInterval = Math.max(70, 145 - chargeProgress * 0.65);
+    if (timestamp - lastRattleTick > rattleInterval) {
+      lastRattleTick = timestamp;
+      playBambooRattle(chargeProgress / 100);
+      if (navigator.vibrate) {
+        navigator.vibrate(12);
+      }
+    }
+
+    if (chargeProgress >= 100) {
+      triggerFortuneEject();
+      return;
+    }
+
+    holdRafId = requestAnimationFrame(tickHoldCharge);
+  }
+
+  function startHolding(e) {
+    if (isRevealing) return;
+    if (e && e.cancelable) e.preventDefault();
+    ensureAudio();
+    isHolding = true;
+    cylinderWrapper.classList.add("is-shaking");
+    btnHoldShake.classList.add("pressing");
+    holdBtnLabel.textContent = "กำลังเขย่าเรียกความเฮง...";
+    cancelAnimationFrame(holdRafId);
+    holdRafId = requestAnimationFrame(tickHoldCharge);
+  }
+
+  function stopHolding() {
+    if (!isHolding) return;
+    isHolding = false;
+    cancelAnimationFrame(holdRafId);
+    if (!isRevealing) {
+      cylinderWrapper.classList.remove("is-shaking");
+      btnHoldShake.classList.remove("pressing");
+      holdBtnLabel.textContent = chargeProgress > 15
+        ? "กดค้างต่ออีกนิด ใกล้ได้ใบมงคลแล้ว!"
+        : "กดค้างเพื่อเขย่าเซียมซี!";
+    }
+  }
+
+  function boostChargeByStep(amount) {
+    if (isRevealing) return;
+    ensureAudio();
+    chargeProgress = Math.min(100, chargeProgress + amount);
+    updateChargeVisuals();
+    playBambooRattle(chargeProgress / 100);
+    if (navigator.vibrate) navigator.vibrate(18);
+
+    cylinderWrapper.classList.add("is-shaking");
+    clearTimeout(boostChargeByStep._stopTimer);
+    boostChargeByStep._stopTimer = setTimeout(() => {
+      if (!isHolding && !isRevealing) {
+        cylinderWrapper.classList.remove("is-shaking");
+      }
+    }, 280);
+
+    if (chargeProgress >= 100) {
+      triggerFortuneEject();
+    }
+  }
+
+  // Bind hold gestures on button & cylinder stage
+  [btnHoldShake, cylinderTouchZone].forEach((el) => {
+    el.addEventListener("pointerdown", startHolding);
+  });
+  window.addEventListener("pointerup", stopHolding);
+  window.addEventListener("pointercancel", stopHolding);
+
+  btnQuickTap.addEventListener("click", () => {
+    boostChargeByStep(25);
+  });
+
+  // DeviceMotion physical phone shake support
+  let lastShakeTime = 0;
+  function handleDeviceMotion(event) {
+    if (!screenShake.classList.contains("active") || isRevealing) return;
+    const acc = event.accelerationIncludingGravity;
+    if (!acc) return;
+    const total = Math.abs(acc.x || 0) + Math.abs(acc.y || 0) + Math.abs(acc.z || 0);
+    if (total > 27) {
+      const now = performance.now();
+      if (now - lastShakeTime > 120) {
+        lastShakeTime = now;
+        boostChargeByStep(18);
+      }
+    }
+  }
+
+  function requestMotionPermissionIfNeeded() {
+    if (
+      typeof DeviceMotionEvent !== "undefined" &&
+      typeof DeviceMotionEvent.requestPermission === "function"
+    ) {
+      DeviceMotionEvent.requestPermission()
+        .then((res) => {
+          if (res === "granted") {
+            window.addEventListener("devicemotion", handleDeviceMotion);
+          }
+        })
+        .catch(() => {});
+    } else if (typeof DeviceMotionEvent !== "undefined") {
+      window.addEventListener("devicemotion", handleDeviceMotion);
+    }
+  }
+
+  // ==================== WINNING STICK EJECT & CARD REVEAL ====================
+  function triggerFortuneEject() {
+    if (isRevealing) return;
+    isRevealing = true;
+    isHolding = false;
+    cancelAnimationFrame(holdRafId);
+
+    const fortune = drawUniqueFortune(selectedMode);
+    const whisper = drawUniqueWhisperLine();
+    currentResult = {
+      fortune,
+      whisperLine: whisper.whisperLine,
+      secretNumber: whisper.secretNumber
+    };
+
+    holdBtnLabel.textContent = "🎉 ได้ใบมงคลแล้ว!";
+    flyingStickNum.textContent = `ใบที่ ${fortune.id}`;
+    flyingStick.classList.add("eject");
+
+    if (navigator.vibrate) {
+      navigator.vibrate([30, 50, 70]);
+    }
+    playRevealFanfare(fortune.rarity);
+    burstConfetti();
+
+    setTimeout(() => {
+      cylinderWrapper.classList.remove("is-shaking");
+      flashOverlay.classList.add("flash");
+    }, 620);
+
+    setTimeout(() => {
+      populateResultCard(currentResult);
+      showScreen(screenResult);
+      flashOverlay.classList.remove("flash");
+
+      // Trigger 3D flip entrance
+      cardFlipper.style.transform = "";
+      cardFlipper.classList.remove("flip-entrance");
+      void cardFlipper.offsetWidth;
+      cardFlipper.classList.add("flip-entrance");
+
+      // Animate stat bars smoothly after card flips
+      setTimeout(() => {
+        statBar1.style.width = `${fortune.stats[0]}%`;
+        statBar2.style.width = `${fortune.stats[1]}%`;
+        statBar3.style.width = `${fortune.stats[2]}%`;
+      }, 320);
+    }, 950);
+  }
+
+  function populateResultCard(result) {
+    const { fortune, whisperLine } = result;
+    fortuneCard.dataset.rarity = fortune.rarity;
+
+    resStickNumber.textContent = `เซียมซีใบที่ ${fortune.id}`;
+    resRarityBadge.textContent = fortune.rarityLabel;
+    resRarityBadge.className = `rarity-badge rarity-${fortune.rarity.toLowerCase()}`;
+
+    resEmoji.textContent = fortune.emoji;
+    resTitle.textContent = fortune.title;
+    resProphecy.textContent = fortune.prophecy;
+
+    statVal1.textContent = `${fortune.stats[0]}%`;
+    statVal2.textContent = `${fortune.stats[1]}%`;
+    statVal3.textContent = `${fortune.stats[2]}%`;
+    statBar1.style.width = "0%";
+    statBar2.style.width = "0%";
+    statBar3.style.width = "0%";
+
+    resLuckyItem.textContent = fortune.luckyItem;
+    resWhisperLine.textContent = whisperLine;
+  }
+
+  btnPlayAgain.addEventListener("click", () => {
+    playTapSound();
+    resetShakeStage();
+    showScreen(screenShake);
+  });
+
+  // ==================== 3D INTERACTIVE CARD TILT & HOLO GLARE ====================
+  function updateCardTilt(clientX, clientY) {
+    const rect = cardStage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = (clientX - rect.left) / rect.width; // 0..1
+    const y = (clientY - rect.top) / rect.height; // 0..1
+
+    const rotY = (x - 0.5) * 18;
+    const rotX = (0.5 - y) * 14;
+
+    cardFlipper.classList.remove("flip-entrance");
+    cardFlipper.style.transform = `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
+    holoGlare.style.setProperty("--glare-x", `${(x * 100).toFixed(1)}%`);
+    holoGlare.style.setProperty("--glare-y", `${(y * 100).toFixed(1)}%`);
+  }
+
+  function resetCardTilt() {
+    cardFlipper.style.transform = "rotateX(0deg) rotateY(0deg)";
+    holoGlare.style.setProperty("--glare-x", "50%");
+    holoGlare.style.setProperty("--glare-y", "25%");
+  }
+
+  cardStage.addEventListener("pointermove", (e) => {
+    updateCardTilt(e.clientX, e.clientY);
+  });
+  cardStage.addEventListener("pointerleave", resetCardTilt);
+  cardStage.addEventListener("touchend", resetCardTilt, { passive: true });
+
+  // ==================== HIGH-DPI PNG POSTER RENDERER & LINE SHARE ====================
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function wrapThaiText(ctx, text, maxWidth) {
+    // Use Intl.Segmenter for clean Thai word wrapping when available
+    let tokens = [];
+    if (typeof Intl !== "undefined" && Intl.Segmenter) {
+      const seg = new Intl.Segmenter("th", { granularity: "word" });
+      tokens = Array.from(seg.segment(text), (s) => s.segment);
+    } else {
+      tokens = text.split(" ");
+    }
+
+    const lines = [];
+    let current = "";
+    for (const tk of tokens) {
+      const test = current + tk;
+      if (ctx.measureText(test).width > maxWidth && current.length > 0) {
+        lines.push(current.trim());
+        current = tk.trimStart();
+      } else {
+        current = test;
+      }
+    }
+    if (current.trim()) lines.push(current.trim());
+    return lines;
+  }
+
+  async function renderFortuneCardPNG(result) {
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready;
+    }
+
+    const { fortune, whisperLine } = result;
+    const W = 1080;
+    const cardX = 66;
+    const cardY = 124;
+    const cardW = W - 132;
+    const propBoxW = cardW - 128;
+
+    // Pre-measure dynamic text blocks so layout never overlaps
+    const measureCanvas = document.createElement("canvas");
+    const mCtx = measureCanvas.getContext("2d");
+    mCtx.font = "700 48px 'Mali', 'Kanit', sans-serif";
+    const titleLines = wrapThaiText(mCtx, fortune.title, cardW - 140);
+    mCtx.font = "400 33px 'Kanit', sans-serif";
+    const propLines = wrapThaiText(mCtx, fortune.prophecy, propBoxW - 76);
+    mCtx.font = "600 29px 'Kanit', sans-serif";
+    const luckyLines = wrapThaiText(mCtx, fortune.luckyItem, propBoxW - 60);
+
+    const propBoxH = Math.max(190, propLines.length * 50 + 58);
+    const luckyH = Math.max(132, luckyLines.length * 42 + 86);
+    const contentHeight =
+      408 +
+      titleLines.length * 60 +
+      propBoxH +
+      54 +
+      3 * 78 +
+      luckyH +
+      230;
+    const cardH = Math.max(1460, contentHeight);
+    const H = cardY + cardH + 76;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+
+    // 1. Cozy Festive Outer Background
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, "#FFF9F0");
+    bgGrad.addColorStop(0.5, "#FFEBD9");
+    bgGrad.addColorStop(1, "#FFE0D4");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Decorative soft glowing circles
+    const glow = ctx.createRadialGradient(W * 0.5, 220, 40, W * 0.5, 220, 520);
+    glow.addColorStop(0, "rgba(255, 212, 118, 0.42)");
+    glow.addColorStop(1, "rgba(255, 212, 118, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, 800);
+
+    // Top Kicker
+    ctx.fillStyle = "#D23F31";
+    ctx.font = "600 32px 'Kanit', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("✨ เซียมซีคนสู้งาน 2027 ✨", W / 2, 86);
+
+    // 2. Main Omikuji Card Container
+    ctx.save();
+    ctx.shadowColor = "rgba(154, 72, 38, 0.18)";
+    ctx.shadowBlur = 46;
+    ctx.shadowOffsetY = 18;
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 48);
+    const cardFill = ctx.createLinearGradient(0, cardY, 0, cardY + cardH);
+    cardFill.addColorStop(0, "#FFFDF9");
+    cardFill.addColorStop(1, "#FFF4E6");
+    ctx.fillStyle = cardFill;
+    ctx.fill();
+    ctx.restore();
+
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = fortune.rarity === "UR" ? "#F2A922" : "#EBBF8B";
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 48);
+    ctx.stroke();
+
+    // Inner Ornamental Frame
+    drawRoundedRect(ctx, cardX + 26, cardY + 26, cardW - 52, cardH - 52, 34);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#E9C49A";
+    ctx.stroke();
+
+    // 3. Header Pills (Main Stick Number & Rarity)
+    // Left pill: เซียมซีใบที่ XX
+    drawRoundedRect(ctx, cardX + 64, cardY + 66, 290, 68, 34);
+    ctx.fillStyle = "#FFF1DC";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#EBBF88";
+    ctx.stroke();
+
+    ctx.fillStyle = "#8E461E";
+    ctx.font = "700 32px 'Kanit', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`🎋 เซียมซีใบที่ ${fortune.id}`, cardX + 64 + 145, cardY + 111);
+
+    // Right pill: Rarity
+    const badgeW = 320;
+    const badgeX = cardX + cardW - 64 - badgeW;
+    drawRoundedRect(ctx, badgeX, cardY + 66, badgeW, 68, 34);
+    const badgeGrad = ctx.createLinearGradient(badgeX, 0, badgeX + badgeW, 0);
+    if (fortune.rarity === "UR") {
+      badgeGrad.addColorStop(0, "#FF624E");
+      badgeGrad.addColorStop(1, "#F3A71D");
+    } else if (fortune.rarity === "SSR") {
+      badgeGrad.addColorStop(0, "#FF7A59");
+      badgeGrad.addColorStop(1, "#EE4C3F");
+    } else {
+      badgeGrad.addColorStop(0, "#F5AF31");
+      badgeGrad.addColorStop(1, "#E08A1E");
+    }
+    ctx.fillStyle = badgeGrad;
+    ctx.fill();
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "700 29px 'Kanit', sans-serif";
+    ctx.fillText(fortune.rarityLabel, badgeX + badgeW / 2, cardY + 110);
+
+    // 4. Emoji Circle & Title
+    ctx.beginPath();
+    ctx.arc(W / 2, cardY + 225, 72, 0, Math.PI * 2);
+    ctx.fillStyle = "#FFF0DB";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#F3C89B";
+    ctx.stroke();
+
+    ctx.font = "72px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(fortune.emoji, W / 2, cardY + 250);
+
+    ctx.fillStyle = "#EE5847";
+    ctx.font = "600 28px 'Kanit', sans-serif";
+    ctx.fillText("ฉายามงคลประจำปี 2027", W / 2, cardY + 344);
+
+    ctx.fillStyle = "#3B231A";
+    ctx.font = "700 48px 'Mali', 'Kanit', sans-serif";
+    let cursorY = cardY + 408;
+    titleLines.forEach((line) => {
+      ctx.fillText(line, W / 2, cursorY);
+      cursorY += 60;
+    });
+
+    // 5. Prophecy Box
+    const propBoxX = cardX + 64;
+    const propBoxY = cursorY - 12;
+    ctx.font = "400 33px 'Kanit', sans-serif";
+
+    drawRoundedRect(ctx, propBoxX, propBoxY, propBoxW, propBoxH, 28);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#F2DEC6";
+    ctx.stroke();
+
+    ctx.fillStyle = "#5F4034";
+    let propTextY = propBoxY + 56;
+    propLines.forEach((line) => {
+      ctx.fillText(line, W / 2, propTextY);
+      propTextY += 50;
+    });
+
+    // 6. 3 Power Bars
+    const statsMeta = [
+      { label: "⚡ หน้างานราบรื่น เคสชิลล์", val: fortune.stats[0], c1: "#FF866C", c2: "#EE5242" },
+      { label: "💪 สุขภาพดี หลังไม่ปวด", val: fortune.stats[1], c1: "#F8C44F", c2: "#E6961F" },
+      { label: "🍀 โชคลาภ & ของอร่อยเต็มโต๊ะ", val: fortune.stats[2], c1: "#56C99E", c2: "#2BA37A" }
+    ];
+
+    let statY = propBoxY + propBoxH + 54;
+    const barX = cardX + 74;
+    const barW = cardW - 148;
+
+    statsMeta.forEach((st) => {
+      ctx.font = "500 29px 'Kanit', sans-serif";
+      ctx.fillStyle = "#5F4034";
+      ctx.textAlign = "left";
+      ctx.fillText(st.label, barX, statY);
+
+      ctx.font = "700 30px 'Kanit', sans-serif";
+      ctx.fillStyle = "#D23F31";
+      ctx.textAlign = "right";
+      ctx.fillText(`${st.val}%`, barX + barW, statY);
+
+      drawRoundedRect(ctx, barX, statY + 15, barW, 20, 10);
+      ctx.fillStyle = "#F4E3CE";
+      ctx.fill();
+
+      const fillW = (barW * st.val) / 100;
+      drawRoundedRect(ctx, barX, statY + 15, fillW, 20, 10);
+      const bGrad = ctx.createLinearGradient(barX, 0, barX + fillW, 0);
+      bGrad.addColorStop(0, st.c1);
+      bGrad.addColorStop(1, st.c2);
+      ctx.fillStyle = bGrad;
+      ctx.fill();
+
+      statY += 78;
+    });
+
+    // 7. Lucky Item Box
+    const luckyY = statY + 6;
+    drawRoundedRect(ctx, propBoxX, luckyY, propBoxW, luckyH, 24);
+    ctx.fillStyle = "#FFF3E2";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([10, 8]);
+    ctx.strokeStyle = "#E8B486";
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#B44D27";
+    ctx.font = "700 27px 'Kanit', sans-serif";
+    ctx.fillText("🎁 ไอเทมเสริมพลังสู้งาน", W / 2, luckyY + 46);
+
+    ctx.fillStyle = "#3B231A";
+    ctx.font = "600 29px 'Kanit', sans-serif";
+    let luckyTextY = luckyY + 92;
+    luckyLines.forEach((line) => {
+      ctx.fillText(line, W / 2, luckyTextY);
+      luckyTextY += 42;
+    });
+
+    // 8. Single-Line Subtle Number Whisper Sentence (Positioned cleanly above footer)
+    const whisperBoxY = cardY + cardH - 182;
+    drawRoundedRect(ctx, propBoxX, whisperBoxY, propBoxW, 64, 18);
+    ctx.fillStyle = "rgba(255, 241, 214, 0.8)";
+    ctx.fill();
+
+    ctx.fillStyle = "#7F503B";
+    ctx.font = "500 26px 'Kanit', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(whisperLine, W / 2, whisperBoxY + 42);
+
+    // 9. Official Hospital Greeting Footer
+    const footerY = cardY + cardH - 64;
+    ctx.fillStyle = "#D23F31";
+    ctx.font = "700 30px 'Kanit', sans-serif";
+    ctx.fillText("สวัสดีปีใหม่ 2027 แด่คนสู้งานชาว รพ.สมิติเวชชลบุรี", W / 2, footerY);
+
+    return new Promise((resolve) => {
+      canvas.toBlob((blob) => resolve(blob), "image/png");
+    });
+  }
+
+  btnSaveImage.addEventListener("click", async () => {
+    if (!currentResult) return;
+    playTapSound();
+    const originalText = btnSaveImage.innerHTML;
+    btnSaveImage.innerHTML = "<span>⏳ กำลังสร้างภาพการ์ดคมชัด...</span>";
+    btnSaveImage.disabled = true;
+
+    try {
+      const blob = await renderFortuneCardPNG(currentResult);
+      if (!blob) throw new Error("Canvas export failed");
+
+      const fileName = `siamsi-2027-no${currentResult.fortune.id}.png`;
+      const file = new File([blob], fileName, { type: "image/png" });
+
+      // Prefer native mobile share sheet (shares straight to LINE on iOS/Android)
+      if (
+        navigator.canShare &&
+        navigator.canShare({ files: [file] }) &&
+        /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+      ) {
+        await navigator.share({
+          title: "เซียมซีคนสู้งาน 2027",
+          text: "สวัสดีปีใหม่ 2027 แด่คนสู้งานชาว รพ.สมิติเวชชลบุรี ✨",
+          files: [file]
+        });
+        showToast("🎉 แชร์การ์ดมงคลเรียบร้อย!");
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+        showToast("📸 บันทึกภาพการ์ดลงเครื่องเรียบร้อย!");
+      }
+    } catch (err) {
+      if (err && err.name !== "AbortError") {
+        showToast("บันทึกรูปไม่สำเร็จ ลองแคปหน้าจอแทนได้เลยครับ ✨");
+      }
+    } finally {
+      btnSaveImage.innerHTML = originalText;
+      btnSaveImage.disabled = false;
+    }
+  });
+
+  // ==================== AMBIENT FLOATING PETALS & SPARKLES ====================
+  const ambientCanvas = document.getElementById("ambientCanvas");
+  const ambCtx = ambientCanvas.getContext("2d");
+  let petals = [];
+
+  function resizeCanvases() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    [ambientCanvas, confettiCanvas].forEach((c) => {
+      c.width = window.innerWidth * dpr;
+      c.height = window.innerHeight * dpr;
+      const ctx = c.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    });
+  }
+
+  function initPetals() {
+    const count = Math.min(26, Math.max(14, Math.floor(window.innerWidth / 28)));
+    petals = Array.from({ length: count }, () => ({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      size: 4 + Math.random() * 6,
+      speedY: 0.35 + Math.random() * 0.65,
+      swayAmp: 0.4 + Math.random() * 0.8,
+      phase: Math.random() * Math.PI * 2,
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 0.025,
+      isGold: Math.random() < 0.42
+    }));
+  }
+
+  function animateAmbient() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    ambCtx.clearRect(0, 0, w, h);
+
+    for (const p of petals) {
+      p.phase += 0.018;
+      p.y += p.speedY;
+      p.x += Math.sin(p.phase) * p.swayAmp;
+      p.rot += p.rotSpeed;
+
+      if (p.y > h + 16) {
+        p.y = -14;
+        p.x = Math.random() * w;
+      }
+
+      ambCtx.save();
+      ambCtx.translate(p.x, p.y);
+      ambCtx.rotate(p.rot);
+
+      if (p.isGold) {
+        // Warm golden sparkle diamond
+        ambCtx.fillStyle = "rgba(243, 178, 56, 0.45)";
+        ambCtx.beginPath();
+        ambCtx.moveTo(0, -p.size * 0.8);
+        ambCtx.lineTo(p.size * 0.55, 0);
+        ambCtx.lineTo(0, p.size * 0.8);
+        ambCtx.lineTo(-p.size * 0.55, 0);
+        ambCtx.closePath();
+        ambCtx.fill();
+      } else {
+        // Cozy sakura / peach petal
+        ambCtx.fillStyle = "rgba(255, 148, 130, 0.38)";
+        ambCtx.beginPath();
+        ambCtx.ellipse(0, 0, p.size, p.size * 0.58, 0, 0, Math.PI * 2);
+        ambCtx.fill();
+      }
+      ambCtx.restore();
+    }
+
+    requestAnimationFrame(animateAmbient);
+  }
+
+  // ==================== CELEBRATION CONFETTI ====================
+  const confettiCanvas = document.getElementById("confettiCanvas");
+  const confCtx = confettiCanvas.getContext("2d");
+  let confettiPieces = [];
+  let confettiAnimating = false;
+
+  function burstConfetti() {
+    const colors = ["#FF6B57", "#F6B333", "#FFD97D", "#45BE93", "#FF9B85", "#FFF0C2"];
+    const cx = window.innerWidth / 2;
+    const cy = window.innerHeight * 0.42;
+
+    for (let i = 0; i < 85; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 4 + Math.random() * 10;
+      confettiPieces.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 4.5,
+        w: 7 + Math.random() * 6,
+        h: 5 + Math.random() * 5,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 0.25,
+        alpha: 1
+      });
+    }
+
+    if (!confettiAnimating) {
+      confettiAnimating = true;
+      requestAnimationFrame(tickConfetti);
+    }
+  }
+
+  function tickConfetti() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    confCtx.clearRect(0, 0, w, h);
+
+    confettiPieces = confettiPieces.filter((p) => p.alpha > 0.04 && p.y < h + 40);
+
+    for (const p of confettiPieces) {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.24; // gravity
+      p.vx *= 0.985;
+      p.rot += p.vRot;
+      p.alpha -= 0.009;
+
+      confCtx.save();
+      confCtx.globalAlpha = Math.max(0, p.alpha);
+      confCtx.translate(p.x, p.y);
+      confCtx.rotate(p.rot);
+      confCtx.fillStyle = p.color;
+      confCtx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      confCtx.restore();
+    }
+
+    if (confettiPieces.length > 0) {
+      requestAnimationFrame(tickConfetti);
+    } else {
+      confettiAnimating = false;
+      confCtx.clearRect(0, 0, w, h);
+    }
+  }
+
+  window.addEventListener("resize", resizeCanvases);
+  resizeCanvases();
+  initPetals();
+  requestAnimationFrame(animateAmbient);
+})();
