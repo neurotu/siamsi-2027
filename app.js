@@ -244,6 +244,10 @@
   const screenIntro = document.getElementById("screenIntro");
   const screenShake = document.getElementById("screenShake");
   const screenResult = document.getElementById("screenResult");
+  const screenWorldMap = document.getElementById("screenWorldMap");
+  const screenWorldResult = document.getElementById("screenWorldResult");
+
+  let shakeWorldHandler = null;
 
   const soundToggle = document.getElementById("soundToggle");
   const iconSoundOn = document.getElementById("iconSoundOn");
@@ -306,19 +310,29 @@
     }, 2700);
   }
 
-  function syncExternalLinks() {
-    const token = currentResult ? currentResult.cardToken : null;
-    const extUrl = getExternalInviteUrl(token);
+  function syncExternalLinks(customParamKey, customToken) {
+    const u = new URL(getBasePageUrl());
+    if (customParamKey && customToken) {
+      u.searchParams.set(customParamKey, customToken);
+    } else if (currentResult && currentResult.cardToken) {
+      u.searchParams.set("card", currentResult.cardToken);
+    }
+    u.searchParams.set("openExternalBrowser", "1");
+    u.searchParams.set("v", "2027");
+    const extUrl = u.toString();
     if (btnBannerExternal) btnBannerExternal.href = extUrl;
     if (btnOpenCardExternal) btnOpenCardExternal.href = extUrl;
   }
 
   function showScreen(target) {
-    [screenIntro, screenShake, screenResult].forEach((el) => {
-      el.classList.toggle("active", el === target);
+    [screenIntro, screenShake, screenResult, screenWorldMap, screenWorldResult].forEach((el) => {
+      if (el) el.classList.toggle("active", el === target);
     });
-    // Lock viewport height cleanly on Result screen so it never overflows bottom
-    document.body.classList.toggle("result-mode", target === screenResult);
+    document.body.classList.toggle(
+      "result-mode",
+      target === screenResult || target === screenWorldResult
+    );
+    document.body.classList.toggle("map-mode", target === screenWorldMap);
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
@@ -387,6 +401,8 @@
 
   btnStartShake.addEventListener("click", () => {
     playTapSound();
+    shakeWorldHandler = null;
+    btnBackIntro.textContent = "← เปลี่ยนสายงาน";
     requestMotionPermissionIfNeeded();
     resetShakeStage();
     selectedModeBadge.textContent = MODE_LABELS[selectedMode] || MODE_LABELS.all;
@@ -397,7 +413,11 @@
     if (isRevealing) return;
     playTapSound();
     stopHolding();
-    showScreen(screenIntro);
+    if (shakeWorldHandler && screenWorldMap) {
+      showScreen(screenWorldMap);
+    } else {
+      showScreen(screenIntro);
+    }
   });
 
   // ==================== SHAKE & CHARGE MECHANICS ====================
@@ -541,6 +561,28 @@
     isRevealing = true;
     isHolding = false;
     cancelAnimationFrame(holdRafId);
+
+    if (shakeWorldHandler) {
+      const { slip, onReveal } = shakeWorldHandler;
+      holdBtnLabel.textContent = "🎉 ได้ใบเซียมซีมงคลแล้ว!";
+      flyingStickNum.textContent = `ใบที่ ${slip.no}`;
+      flyingStick.classList.add("eject");
+
+      if (navigator.vibrate) navigator.vibrate([30, 50, 70]);
+      playRevealFanfare(slip.tier || "SSR");
+      burstConfetti();
+
+      setTimeout(() => {
+        cylinderWrapper.classList.remove("is-shaking");
+        flashOverlay.classList.add("flash");
+      }, 580);
+
+      setTimeout(() => {
+        onReveal();
+        flashOverlay.classList.remove("flash");
+      }, 900);
+      return;
+    }
 
     const fortune = drawUniqueFortune(selectedMode);
     const whisper = drawUniqueWhisperLine();
@@ -941,9 +983,9 @@
   }
 
   // ==================== SMART 3-LAYER SAVE & SHARE (SAFARI / CHROME / LINE WEBVIEW) ====================
-  function openImagePreviewModal(dataUrl) {
+  function openImagePreviewModal(dataUrl, customParamKey, customToken) {
     modalCardImg.src = dataUrl;
-    syncExternalLinks();
+    syncExternalLinks(customParamKey, customToken);
     imagePreviewModal.classList.remove("hidden");
   }
 
@@ -954,6 +996,49 @@
   btnCloseModal.addEventListener("click", closeImagePreviewModal);
   modalBackdrop.addEventListener("click", closeImagePreviewModal);
 
+  async function executeSaveOrShareCanvas(canvas, fileName, shareTitle, shareText, paramKey, paramToken) {
+    const dataUrl = canvas.toDataURL("image/png");
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+
+    if (blob && isMobileDevice && navigator.canShare) {
+      const file = new File([blob], fileName, { type: "image/png" });
+      if (navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            title: shareTitle,
+            text: shareText,
+            files: [file]
+          });
+          showToast("🎉 แชร์/บันทึกการ์ดเรียบร้อย!");
+          return;
+        } catch (shareErr) {
+          if (shareErr && shareErr.name === "AbortError") {
+            return;
+          }
+        }
+      }
+    }
+
+    if (isInAppBrowser || isMobileDevice) {
+      openImagePreviewModal(dataUrl, paramKey, paramToken);
+      return;
+    }
+
+    if (blob) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      showToast("📸 บันทึกภาพการ์ดลงเครื่องเรียบร้อย!");
+    } else {
+      openImagePreviewModal(dataUrl, paramKey, paramToken);
+    }
+  }
+
   btnSaveImage.addEventListener("click", async () => {
     if (!currentResult) return;
     playTapSound();
@@ -963,53 +1048,16 @@
 
     try {
       const canvas = await renderFortuneCardCanvas(currentResult);
-      const dataUrl = canvas.toDataURL("image/png");
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
       const fileName = `siamsi-2027-no${currentResult.fortune.id}.png`;
       const inviteUrl = getExternalInviteUrl(null);
-
-      // 1) Try Native OS Share Sheet with Image File + ?openExternalBrowser=1 link
-      if (blob && isMobileDevice && navigator.canShare) {
-        const file = new File([blob], fileName, { type: "image/png" });
-        if (navigator.canShare({ files: [file] })) {
-          try {
-            await navigator.share({
-              title: "SSCH Happy New Year 2027 | เซียมซีคนสู้งาน",
-              text: `✨ SSCH Happy New Year 2027 (${HOSPITAL_LABEL})\nลองเสี่ยงเซียมซีคนสู้งานกัน 👉 ${inviteUrl}`,
-              files: [file]
-            });
-            showToast("🎉 แชร์/บันทึกการ์ดเรียบร้อย!");
-            return;
-          } catch (shareErr) {
-            if (shareErr && shareErr.name === "AbortError") {
-              return;
-            }
-            // Fall through to In-App Long-Press Image Modal if WebView blocked navigator.share!
-          }
-        }
-      }
-
-      // 2) If inside LINE / In-App WebView (or mobile browser without File Share API),
-      //    programmatic <a download> is blocked by WebView -> Show Long-Press Real <img> Sheet!
-      if (isInAppBrowser || isMobileDevice) {
-        openImagePreviewModal(dataUrl);
-        return;
-      }
-
-      // 3) Desktop Browser: Instant .png file download
-      if (blob) {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 3000);
-        showToast("📸 บันทึกภาพการ์ดลงเครื่องเรียบร้อย!");
-      } else {
-        openImagePreviewModal(dataUrl);
-      }
+      await executeSaveOrShareCanvas(
+        canvas,
+        fileName,
+        "SSCH Happy New Year 2027 | เซียมซีคนสู้งาน",
+        `✨ SSCH Happy New Year 2027 (${HOSPITAL_LABEL})\nลองเสี่ยงเซียมซีคนสู้งานกัน 👉 ${inviteUrl}`,
+        "card",
+        currentResult.cardToken
+      );
     } catch (_) {
       showToast("ไม่สามารถสร้างไฟล์อัตโนมัติได้ กรุณาแคปหน้าจอแทนครับ ✨");
     } finally {
@@ -1017,6 +1065,27 @@
       btnSaveImage.disabled = false;
     }
   });
+
+  // Expose clean bridge for 'ตะลุยโลกเซียมซี' module (world.js)
+  window.SiamsiBridge = {
+    HOSPITAL_LABEL,
+    playTapSound,
+    drawUniqueWhisperLine,
+    showScreen,
+    showToast,
+    getExternalInviteUrl,
+    wrapThaiText,
+    drawRoundedRect,
+    executeSaveOrShareCanvas,
+    startWorldShake(shrine, slip, onReveal) {
+      requestMotionPermissionIfNeeded();
+      shakeWorldHandler = { shrine, slip, onReveal };
+      btnBackIntro.textContent = "← กลับหน้าแผนที่ 15 วัด";
+      selectedModeBadge.textContent = `🗺️ ${shrine.shortName} (${shrine.province})`;
+      resetShakeStage();
+      showScreen(screenShake);
+    }
+  };
 
   // ==================== AMBIENT FLOATING PETALS & SPARKLES ====================
   const ambientCanvas = document.getElementById("ambientCanvas");
