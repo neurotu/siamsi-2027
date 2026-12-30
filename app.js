@@ -11,13 +11,14 @@
     return window.location.origin + window.location.pathname;
   }
 
-  // Canonical link that forces LINE Chat to launch Safari/Chrome immediately
+  // Canonical link that forces LINE Chat to launch Safari/Chrome immediately (with v=2027 to bypass stale LINE preview cache)
   function getExternalInviteUrl(cardToken) {
     const u = new URL(getBasePageUrl());
     if (cardToken) {
       u.searchParams.set("card", cardToken);
     }
     u.searchParams.set("openExternalBrowser", "1");
+    u.searchParams.set("v", "2027");
     return u.toString();
   }
 
