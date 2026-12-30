@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#FFF6EC" />
-  <title>เซียมซีคนสู้งาน 2027 | รพ.สมิติเวชชลบุรี</title>
+  <title>SSCH Happy New Year 2027 | เซียมซีคนสู้งาน 2027</title>
   <script>
     // ชั้นที่ 1: หากเปิดจากแชท LINE โดยไม่มี ?openExternalBrowser=1 ให้สั่งดีดออกเบราว์เซอร์หลัก (Safari/Chrome) ทันทีตั้งแต่ต้น
     (function () {
@@ -42,7 +42,7 @@
   <header class="topbar">
     <div class="brand-pill">
       <span class="brand-dot"></span>
-      <span>HAPPY NEW YEAR 2027</span>
+      <span>SSCH Happy New Year 2027</span>
     </div>
     <div class="topbar-actions">
       <button id="btnCopyLink" class="icon-pill-btn" type="button" title="คัดลอกลิงก์ชวนเพื่อนเล่น">
@@ -79,7 +79,7 @@
       </h1>
       <p class="hero-subtitle">
         เช็กดวงพลังบวก 100% รับปีใหม่ (ครบ 50 คำทำนาย)<br />
-        ฉบับพี่น้องชาว <strong>รพ.สมิติเวชชลบุรี</strong>
+        ฉบับพี่น้องชาว <strong id="heroHospitalName">รพ.สมิติเวชชลบุรีและสมิติเวชศรีราชา</strong>
       </p>
 
       <!-- Mini Floating Mascot / Omikuji Preview -->
@@ -119,7 +119,20 @@
       </div>
 
       <div class="mode-selector-card">
-        <p class="mode-label">เลือกสายงานของคุณ (เพื่อให้ดวงแม่นตรงใจ!)</p>
+        <p class="mode-label">1. เลือกโรงพยาบาลของคุณ</p>
+        <div class="hospital-grid" role="radiogroup" aria-label="เลือกโรงพยาบาล">
+          <button type="button" class="hosp-chip selected hosp-chip-wide" data-hosp="both">
+            <span>✨ รพ.สมิติเวชชลบุรีและสมิติเวชศรีราชา</span>
+          </button>
+          <button type="button" class="hosp-chip" data-hosp="chonburi">
+            <span>🏥 รพ.สมิติเวชชลบุรี</span>
+          </button>
+          <button type="button" class="hosp-chip" data-hosp="sriracha">
+            <span>🏥 รพ.สมิติเวชศรีราชา</span>
+          </button>
+        </div>
+
+        <p class="mode-label mode-label-second">2. เลือกสายงาน (เพื่อให้ดวงแม่นตรงใจ!)</p>
         <div class="mode-grid" role="radiogroup" aria-label="เลือกสายงาน">
           <button type="button" class="mode-chip selected" data-mode="all">
             <span class="mode-emoji">🌟</span>
@@ -333,8 +346,8 @@
 
               <!-- Row 7: Hospital Greeting Footer -->
               <footer class="slip-footer">
-                <p class="hospital-greeting">
-                  ✿ สวัสดีปีใหม่ 2027 แด่คนสู้งานชาว รพ.สมิติเวชชลบุรี ✿
+                <p id="resHospitalGreeting" class="hospital-greeting">
+                  ✿ สวัสดีปีใหม่ 2027 แด่คนสู้งานชาว รพ.สมิติเวชชลบุรีและสมิติเวชศรีราชา ✿
                 </p>
               </footer>
             </div>
