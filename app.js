@@ -24,32 +24,7 @@
   // ==================== STATE & NON-REPEATING POOLS ====================
   const STORAGE_NUMS_KEY = "siamsi2027_used_numbers_v1";
   const STORAGE_SLIPS_KEY = "siamsi2027_used_slips_v1";
-  const STORAGE_HOSP_KEY = "siamsi2027_hosp_v1";
-
-  const HOSPITAL_MAP = {
-    both: {
-      code: "0",
-      label: "รพ.สมิติเวชชลบุรีและสมิติเวชศรีราชา",
-      shortBadge: "สมิติเวชชลบุรี & ศรีราชา"
-    },
-    chonburi: {
-      code: "1",
-      label: "รพ.สมิติเวชชลบุรี",
-      shortBadge: "รพ.สมิติเวชชลบุรี"
-    },
-    sriracha: {
-      code: "2",
-      label: "รพ.สมิติเวชศรีราชา",
-      shortBadge: "รพ.สมิติเวชศรีราชา"
-    }
-  };
-  const HOSPITAL_BY_CODE = { "0": "both", "1": "chonburi", "2": "sriracha" };
-
-  let selectedHospital = "both";
-  try {
-    const savedHosp = localStorage.getItem(STORAGE_HOSP_KEY);
-    if (savedHosp && HOSPITAL_MAP[savedHosp]) selectedHospital = savedHosp;
-  } catch (_) {}
+  const HOSPITAL_LABEL = "รพ.สมิติเวชชลบุรีและสมิติเวชศรีราชา";
 
   let selectedMode = "all";
   let soundEnabled = true;
@@ -146,20 +121,18 @@
     };
   }
 
-  function buildCardToken(fortuneId, isCode, tplIdx, secretNumber, hospKey) {
-    const hCode = (HOSPITAL_MAP[hospKey] || HOSPITAL_MAP.both).code;
-    return `${fortuneId}.${isCode}.${tplIdx}.${secretNumber}.${hCode}`;
+  function buildCardToken(fortuneId, isCode, tplIdx, secretNumber) {
+    return `${fortuneId}.${isCode}.${tplIdx}.${secretNumber}`;
   }
 
   function parseCardToken(token) {
     if (!token || typeof token !== "string") return null;
     const parts = token.split(".");
-    if (parts.length < 4 || parts.length > 5) return null;
+    if (parts.length < 4) return null;
     const fortuneId = parseInt(parts[0], 10);
     const isCode = parts[1] === "1" ? 1 : 0;
     const tplIdx = parseInt(parts[2], 10);
     const secretNumber = parts[3].replace(/[^0-9]/g, "").slice(0, 3);
-    const hospKey = parts[4] && HOSPITAL_BY_CODE[parts[4]] ? HOSPITAL_BY_CODE[parts[4]] : "both";
     if (!fortuneId || !secretNumber) return null;
 
     const all = window.SIAMSI_FORTUNES || [];
@@ -175,9 +148,8 @@
     return {
       fortune,
       secretNumber,
-      hospitalKey: hospKey,
       whisperLine: `✦ ${sentence} ✦`,
-      cardToken: buildCardToken(fortune.id, isCode, safeIdx, secretNumber, hospKey)
+      cardToken: buildCardToken(fortune.id, isCode, safeIdx, secretNumber)
     };
   }
 
@@ -276,8 +248,6 @@
   const iconSoundOn = document.getElementById("iconSoundOn");
   const iconSoundOff = document.getElementById("iconSoundOff");
 
-  const hospChips = document.querySelectorAll(".hosp-chip");
-  const heroHospitalName = document.getElementById("heroHospitalName");
   const modeChips = document.querySelectorAll(".mode-chip");
   const btnStartShake = document.getElementById("btnStartShake");
   const btnBackIntro = document.getElementById("btnBackIntro");
@@ -314,7 +284,6 @@
   const statBar3 = document.getElementById("statBar3");
   const resLuckyItem = document.getElementById("resLuckyItem");
   const resWhisperLine = document.getElementById("resWhisperLine");
-  const resHospitalGreeting = document.getElementById("resHospitalGreeting");
 
   const btnSaveImage = document.getElementById("btnSaveImage");
   const btnPlayAgain = document.getElementById("btnPlayAgain");
@@ -363,8 +332,7 @@
   btnCopyLink.addEventListener("click", async () => {
     playTapSound();
     const inviteUrl = getExternalInviteUrl(null);
-    const hospLabel = (HOSPITAL_MAP[selectedHospital] || HOSPITAL_MAP.both).label;
-    const shareText = `✨ SSCH Happy New Year 2027 • เซียมซีคนสู้งาน (${hospLabel})\nมาเขย่าเช็กดวงพลังบวกรับปีใหม่กัน!`;
+    const shareText = `✨ SSCH Happy New Year 2027 • เซียมซีคนสู้งาน (${HOSPITAL_LABEL})\nมาเขย่าเช็กดวงพลังบวกรับปีใหม่กัน!`;
 
     if (navigator.share && !isLineBrowser && isMobileDevice) {
       try {
@@ -407,28 +375,6 @@
     showToast(soundEnabled ? "🔊 เปิดเสียงเอฟเฟกต์แล้ว" : "🔇 ปิดเสียงเอฟเฟกต์แล้ว");
   });
 
-  function applyHospitalSelectionUI(hospKey) {
-    selectedHospital = HOSPITAL_MAP[hospKey] ? hospKey : "both";
-    hospChips.forEach((c) => {
-      c.classList.toggle("selected", c.dataset.hosp === selectedHospital);
-    });
-    if (heroHospitalName) {
-      heroHospitalName.textContent = HOSPITAL_MAP[selectedHospital].label;
-    }
-  }
-  applyHospitalSelectionUI(selectedHospital);
-
-  hospChips.forEach((chip) => {
-    chip.addEventListener("click", () => {
-      playTapSound();
-      const key = chip.dataset.hosp || "both";
-      applyHospitalSelectionUI(key);
-      try {
-        localStorage.setItem(STORAGE_HOSP_KEY, selectedHospital);
-      } catch (_) {}
-    });
-  });
-
   modeChips.forEach((chip) => {
     chip.addEventListener("click", () => {
       playTapSound();
@@ -442,9 +388,7 @@
     playTapSound();
     requestMotionPermissionIfNeeded();
     resetShakeStage();
-    const modeName = MODE_LABELS[selectedMode] || MODE_LABELS.all;
-    const hospShort = (HOSPITAL_MAP[selectedHospital] || HOSPITAL_MAP.both).shortBadge;
-    selectedModeBadge.textContent = `${modeName} • ${hospShort}`;
+    selectedModeBadge.textContent = MODE_LABELS[selectedMode] || MODE_LABELS.all;
     showScreen(screenShake);
   });
 
@@ -601,10 +545,9 @@
     const whisper = drawUniqueWhisperLine();
     currentResult = {
       fortune,
-      hospitalKey: selectedHospital,
       whisperLine: whisper.whisperLine,
       secretNumber: whisper.secretNumber,
-      cardToken: buildCardToken(fortune.id, whisper.isCode, whisper.tplIdx, whisper.secretNumber, selectedHospital)
+      cardToken: buildCardToken(fortune.id, whisper.isCode, whisper.tplIdx, whisper.secretNumber)
     };
     syncExternalLinks();
 
@@ -666,16 +609,6 @@
 
     resLuckyItem.textContent = fortune.luckyItem;
     resWhisperLine.textContent = whisperLine;
-
-    const hospKey = result.hospitalKey || selectedHospital || "both";
-    const hospLabel = (HOSPITAL_MAP[hospKey] || HOSPITAL_MAP.both).label;
-    if (resHospitalGreeting) {
-      if (hospKey === "both") {
-        resHospitalGreeting.innerHTML = `✿ สวัสดีปีใหม่ 2027 แด่คนสู้งานชาว<br />${hospLabel} ✿`;
-      } else {
-        resHospitalGreeting.textContent = `✿ สวัสดีปีใหม่ 2027 แด่คนสู้งานชาว ${hospLabel} ✿`;
-      }
-    }
   }
 
   btnPlayAgain.addEventListener("click", () => {
@@ -987,11 +920,7 @@
     });
 
     // 8. Single-Line Subtle Number Whisper Sentence
-    const hospKey = result.hospitalKey || selectedHospital || "both";
-    const hospLabel = (HOSPITAL_MAP[hospKey] || HOSPITAL_MAP.both).label;
-    const isTwoLineFooter = hospKey === "both";
-
-    const whisperBoxY = cardY + cardH - (isTwoLineFooter ? 204 : 182);
+    const whisperBoxY = cardY + cardH - 204;
     drawRoundedRect(ctx, propBoxX, whisperBoxY, propBoxW, 64, 18);
     ctx.fillStyle = "rgba(255, 241, 214, 0.8)";
     ctx.fill();
@@ -1001,16 +930,11 @@
     ctx.textAlign = "center";
     ctx.fillText(whisperLine, W / 2, whisperBoxY + 42);
 
-    // 9. Official Hospital Greeting Footer
+    // 9. Official Hospital Greeting Footer (Chonburi & Sriracha together)
     ctx.fillStyle = "#D23F31";
-    if (isTwoLineFooter) {
-      ctx.font = "700 28px 'Kanit', sans-serif";
-      ctx.fillText("✿ สวัสดีปีใหม่ 2027 แด่คนสู้งานชาว ✿", W / 2, cardY + cardH - 92);
-      ctx.fillText(hospLabel, W / 2, cardY + cardH - 50);
-    } else {
-      ctx.font = "700 30px 'Kanit', sans-serif";
-      ctx.fillText(`สวัสดีปีใหม่ 2027 แด่คนสู้งานชาว ${hospLabel}`, W / 2, cardY + cardH - 64);
-    }
+    ctx.font = "700 28px 'Kanit', sans-serif";
+    ctx.fillText("✿ สวัสดีปีใหม่ 2027 แด่คนสู้งานชาว ✿", W / 2, cardY + cardH - 92);
+    ctx.fillText(HOSPITAL_LABEL, W / 2, cardY + cardH - 50);
 
     return canvas;
   }
@@ -1048,10 +972,9 @@
         const file = new File([blob], fileName, { type: "image/png" });
         if (navigator.canShare({ files: [file] })) {
           try {
-            const shareHosp = (HOSPITAL_MAP[currentResult.hospitalKey || selectedHospital] || HOSPITAL_MAP.both).label;
             await navigator.share({
               title: "SSCH Happy New Year 2027 | เซียมซีคนสู้งาน",
-              text: `✨ SSCH Happy New Year 2027 (${shareHosp})\nลองเสี่ยงเซียมซีคนสู้งานกัน 👉 ${inviteUrl}`,
+              text: `✨ SSCH Happy New Year 2027 (${HOSPITAL_LABEL})\nลองเสี่ยงเซียมซีคนสู้งานกัน 👉 ${inviteUrl}`,
               files: [file]
             });
             showToast("🎉 แชร์/บันทึกการ์ดเรียบร้อย!");
