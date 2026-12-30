@@ -305,9 +305,9 @@ body.result-mode .shrine-garland {
 
 .intro-illustration {
   position: relative;
-  width: 126px;
-  height: 118px;
-  margin: 2px auto 6px;
+  width: 146px;
+  height: 140px;
+  margin: 4px auto 8px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -315,8 +315,8 @@ body.result-mode .shrine-garland {
 
 .glow-halo {
   position: absolute;
-  width: 108px;
-  height: 108px;
+  width: 122px;
+  height: 122px;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(255, 206, 115, 0.55) 0%, rgba(255, 134, 108, 0.15) 62%, transparent 75%);
   animation: haloBreath 3s ease-in-out infinite;
@@ -328,8 +328,8 @@ body.result-mode .shrine-garland {
 }
 
 .hero-cylinder-svg {
-  width: 108px;
-  height: 118px;
+  width: 126px;
+  height: 138px;
   position: relative;
   z-index: 2;
   filter: drop-shadow(0 8px 16px rgba(173, 93, 40, 0.2));
@@ -368,49 +368,10 @@ body.result-mode .shrine-garland {
 }
 
 .mode-label {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--ink-body);
-  margin-bottom: 6px;
-}
-
-.mode-label-second {
-  margin-top: 9px;
-}
-
-.hospital-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-
-.hosp-chip {
-  padding: 7px 9px;
-  border-radius: 11px;
-  border: 1.5px solid #F0D9C0;
-  background: #FFFFFF;
-  color: var(--ink-dark);
-  font-family: inherit;
-  font-size: 0.75rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.18s ease;
-  text-align: center;
-}
-
-.hosp-chip-wide {
-  grid-column: 1 / -1;
-}
-
-.hosp-chip:active {
-  transform: scale(0.97);
-}
-
-.hosp-chip.selected {
-  border-color: var(--coral-main);
-  background: linear-gradient(135deg, #FFF5EE 0%, #FFE6DD 100%);
-  color: var(--coral-deep);
-  box-shadow: 0 4px 12px rgba(238, 88, 71, 0.14);
+  margin-bottom: 8px;
 }
 
 .mode-grid {
