@@ -53,8 +53,17 @@
       <span>SSCH Happy New Year 2027</span>
     </div>
     <div class="topbar-actions">
-      <button id="btnCopyLink" class="icon-pill-btn" type="button" title="คัดลอกลิงก์ชวนเพื่อนเล่น">
-        🔗 แชร์ลิงก์
+      <button id="btnWorldEntry" class="world-link-btn" type="button" title="ตะลุยโลกเซียมซี 15 พิกัดดังทั่วไทย">
+        🗺️ ตะลุยโลกเซียมซี
+      </button>
+      <button id="btnCopyLink" class="icon-btn" type="button" aria-label="แชร์ลิงก์" title="คัดลอก/แชร์ลิงก์ชวนเพื่อนเล่น">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="18" cy="5" r="3"></circle>
+          <circle cx="6" cy="12" r="3"></circle>
+          <circle cx="18" cy="19" r="3"></circle>
+          <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+          <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+        </svg>
       </button>
       <button id="soundToggle" class="icon-btn" type="button" aria-label="เปิด/ปิดเสียงเอฟเฟกต์" title="เปิด/ปิดเสียง">
         <svg id="iconSoundOn" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -360,7 +369,207 @@
         </button>
       </div>
     </section>
+
+    <!-- SCREEN 4: COZY THAILAND MAP ADVENTURE (15 FAMOUS SHRINES) -->
+    <section id="screenWorldMap" class="screen screen-world-map">
+      <div class="world-top-nav">
+        <button id="btnBackMainApp" type="button" class="back-link">← เซียมซีคนสู้งาน</button>
+        <span class="world-count-pill">15 พิกัดดัง • คำกลอนจริง</span>
+      </div>
+
+      <div class="world-heading">
+        <h2 class="world-title">🗺️ ตะลุยโลกเซียมซีทั่วไทย</h2>
+        <p class="world-slogan">✨ ตัวไกล แต่ใจถึง ก็เซียมซีได้ทั่วไทย ✨</p>
+        <p class="world-subtitle">แตะเลือกภาคหรือแตะหมุดบนแผนที่ เพื่อเสี่ยงเซียมซีจากตำราวัดจริง</p>
+      </div>
+
+      <!-- Region Quick-Zoom Chips -->
+      <div id="regionFilterBar" class="region-filter-bar" role="tablist" aria-label="กรองตามภูมิภาค">
+        <button type="button" class="region-chip active" data-region="all">ทั้งหมด (15)</button>
+        <button type="button" class="region-chip" data-region="bkk">กทม. (5)</button>
+        <button type="button" class="region-chip" data-region="east">ตะวันออก (2)</button>
+        <button type="button" class="region-chip" data-region="central">กลาง/ตต. (3)</button>
+        <button type="button" class="region-chip" data-region="north">เหนือ (2)</button>
+        <button type="button" class="region-chip" data-region="isan">อีสาน (2)</button>
+        <button type="button" class="region-chip" data-region="south">ใต้ (1)</button>
+      </div>
+
+      <!-- Interactive Cozy Illustrated SVG Map of Thailand -->
+      <div class="thailand-map-card">
+        <button id="btnResetMapZoom" type="button" class="map-reset-btn hidden">🔍 ดูแผนที่ทั้งประเทศ</button>
+        <svg id="thailandMapSvg" class="thailand-map-svg" viewBox="0 0 360 600" aria-label="แผนที่ประเทศไทยปักหมุด 15 สถานที่เซียมซีดัง">
+          <defs>
+            <linearGradient id="seaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#FDF7EE" />
+              <stop offset="100%" stop-color="#F2F7FA" />
+            </linearGradient>
+            <filter id="mapDrop" x="-10%" y="-5%" width="120%" height="115%">
+              <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#C89B74" flood-opacity="0.22" />
+            </filter>
+          </defs>
+          <rect x="0" y="0" width="360" height="600" fill="url(#seaGrad)" rx="18" />
+
+          <!-- Subtle Sea Labels & Waves -->
+          <g class="map-sea-decor" opacity="0.55">
+            <text x="225" y="420" font-size="11" fill="#8AA9BA" font-weight="600">อ่าวไทย</text>
+            <path d="M210 430 Q220 426 230 430 T250 430" fill="none" stroke="#9BBAC9" stroke-width="1.5" stroke-linecap="round" />
+            <text x="32" y="485" font-size="10" fill="#8AA9BA" font-weight="600">ทะเลอันดามัน</text>
+            <path d="M35 495 Q45 491 55 495 T75 495" fill="none" stroke="#9BBAC9" stroke-width="1.5" stroke-linecap="round" />
+          </g>
+
+          <!-- 6 Regional Polygons Rendered Dynamically -->
+          <g id="mapRegionsLayer" filter="url(#mapDrop)"></g>
+
+          <!-- Region Name Watermarks -->
+          <g id="mapLabelsLayer" class="map-region-labels" pointer-events="none"></g>
+
+          <!-- 15 Interactive Shrine Pins -->
+          <g id="mapPinsLayer"></g>
+        </svg>
+      </div>
+
+      <!-- Quick Horizontal Pill List of Pins in Current View -->
+      <div id="shrineQuickStrip" class="shrine-quick-strip" aria-label="รายชื่อสถานที่ในภูมิภาค"></div>
+    </section>
+
+    <!-- SCREEN 5: AUTHENTIC TEMPLE FORTUNE CARD (100dvh FIT-TO-SCREEN) -->
+    <section id="screenWorldResult" class="screen screen-result">
+      <div class="result-top-hint">
+        <span>✨ คำกลอนใบเซียมซีต้นฉบับจริง • แตะลากบนการ์ดเพื่อส่องแสง 3 มิติ ✨</span>
+      </div>
+
+      <div class="card-3d-stage" id="worldCardStage">
+        <div class="card-flipper" id="worldCardFlipper">
+          <div class="omikuji-card card-back">
+            <div class="card-back-pattern">
+              <div class="back-emblem">
+                <span>吉</span>
+                <small>เซียมซีแท้</small>
+              </div>
+              <p id="worldBackShrineName">ตะลุยโลกเซียมซี</p>
+            </div>
+          </div>
+
+          <article class="omikuji-card card-front world-card-front" id="worldFortuneCard" data-rarity="SSR">
+            <div class="holo-glare" id="worldHoloGlare"></div>
+
+            <div class="card-inner-frame world-inner-frame">
+              <!-- Row 1: Slip No & Authentic Grade -->
+              <div class="slip-header">
+                <div class="stick-number-pill">
+                  <span>🎋</span>
+                  <span id="wResSlipNo">เซียมซีใบที่ 1</span>
+                </div>
+                <div id="wResGradeBadge" class="rarity-badge rarity-ur">
+                  ดีเลิศ
+                </div>
+              </div>
+
+              <!-- Row 2: Shrine Identity Header -->
+              <div class="world-shrine-banner">
+                <div id="wResMiniArt" class="world-mini-art"></div>
+                <div class="world-shrine-meta">
+                  <p id="wResRegionProv" class="slip-kicker">ภาคตะวันออก • จ.ฉะเชิงเทรา</p>
+                  <h2 id="wResShrineTitle" class="world-shrine-title">วัดโสธรวรารามวรวิหาร</h2>
+                </div>
+              </div>
+
+              <!-- Row 3: Authentic Traditional Poem Box -->
+              <div class="world-poem-box">
+                <span class="poem-quote-mark">“</span>
+                <p id="wResPoem" class="world-poem-text"></p>
+              </div>
+
+              <!-- Row 4: Modern Cozy Interpretation & Healing Merit Tip -->
+              <div class="world-interp-list">
+                <div class="world-interp-item">
+                  <span class="interp-tag">💼 การงาน & ลาภ:</span>
+                  <span id="wResWorkMoney" class="interp-body"></span>
+                </div>
+                <div class="world-interp-item">
+                  <span class="interp-tag">❤️ สุขภาพ & มิตร:</span>
+                  <span id="wResHealthLove" class="interp-body"></span>
+                </div>
+                <div class="world-interp-item merit-heal-box">
+                  <span class="interp-tag">🙏 เคล็ดเสริมมงคล:</span>
+                  <span id="wResMeritTip" class="interp-body"></span>
+                </div>
+              </div>
+
+              <!-- Row 5: Single-Line Subtle Number Whisper -->
+              <div class="whisper-line-wrap">
+                <p id="wResWhisperLine" class="whisper-line"></p>
+              </div>
+
+              <!-- Row 6: SSCH Greeting Footer -->
+              <footer class="slip-footer">
+                <p class="hospital-greeting">
+                  ✿ สวัสดีปีใหม่ 2027 แด่คนสู้งานชาว<br />รพ.สมิติเวชชลบุรีและสมิติเวชศรีราชา ✿
+                </p>
+              </footer>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <!-- 3-Button Compact Action Row -->
+      <div class="world-actions-row">
+        <button id="btnSaveWorldImage" type="button" class="primary-cta action-btn-save">
+          <span>📸 บันทึก / แชร์รูป</span>
+        </button>
+        <button id="btnWorldShakeAgain" type="button" class="secondary-cta action-btn-again">
+          <span>🎋 เขย่าใหม่</span>
+        </button>
+        <button id="btnWorldPickOther" type="button" class="secondary-cta action-btn-map">
+          <span>🗺️ วัดอื่น</span>
+        </button>
+      </div>
+    </section>
   </main>
+
+  <!-- Location Preview Bottom Sheet (3 Choices with 'เสี่ยงเซียมซี' Most Prominent) -->
+  <div id="shrineSheetModal" class="shrine-modal hidden" role="dialog" aria-modal="true" aria-labelledby="sheetShrineName">
+    <div id="shrineModalBackdrop" class="shrine-modal-backdrop"></div>
+    <div class="shrine-sheet">
+      <button id="btnCloseShrineSheet" type="button" class="shrine-sheet-close" aria-label="ปิด">✕</button>
+
+      <!-- Custom Cozy Architectural SVG Illustration -->
+      <div id="sheetIllustration" class="sheet-illustration" aria-hidden="true"></div>
+
+      <div class="sheet-body">
+        <div class="sheet-badges-row">
+          <span id="sheetRegionBadge" class="sheet-region-pill">ภาคตะวันออก • จ.ชลบุรี</span>
+          <span id="sheetSlipBadge" class="sheet-slip-pill">📜 ตำราจริง 28 ใบ</span>
+        </div>
+
+        <h3 id="sheetShrineName" class="sheet-title">วัดโสธรวรารามวรวิหาร</h3>
+
+        <div class="sheet-highlight-box">
+          <span class="sheet-hl-label">✨ เด่นเรื่อง:</span>
+          <span id="sheetHighlight">การงาน • โชคลาภ • แคล้วคลาด</span>
+        </div>
+
+        <p id="sheetDesc" class="sheet-desc"></p>
+
+        <!-- 3 Action Choices: #1 เสี่ยงเซียมซี stands out prominently! -->
+        <div class="sheet-actions">
+          <button id="btnSheetStartShake" type="button" class="primary-cta sheet-hero-cta">
+            <span>🎋 เสี่ยงเซียมซี ณ สถานที่นี้</span>
+            <span class="cta-arrow">→</span>
+          </button>
+
+          <div class="sheet-secondary-row">
+            <a id="btnSheetMaps" href="#" target="_blank" rel="noopener noreferrer" class="sheet-sec-link">
+              <span>📍 นำทาง Google Maps</span>
+            </a>
+            <a id="btnSheetWebsite" href="#" target="_blank" rel="noopener noreferrer" class="sheet-sec-link">
+              <span>🌐 <span id="sheetWebBtnText">เว็บไซต์ทางการ</span></span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- ชั้นที่ 2 & 3: หน้าต่างเซฟ/แชร์รูปสำหรับ LINE In-App Browser (แตะค้างที่รูป 1 วินาที หรือส่งการ์ดใบเดิมออก Safari/Chrome) -->
   <div id="imagePreviewModal" class="img-modal hidden" role="dialog" aria-modal="true" aria-label="บันทึกและแชร์รูปการ์ด">
@@ -393,6 +602,8 @@
   <div id="toastMsg" class="toast-msg" role="status" aria-live="polite"></div>
 
   <script src="fortunes.js"></script>
+  <script src="world-data.js"></script>
   <script src="app.js"></script>
+  <script src="world.js"></script>
 </body>
 </html>
