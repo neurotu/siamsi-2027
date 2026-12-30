@@ -1,6 +1,26 @@
 (function () {
   "use strict";
 
+  // ==================== ENVIRONMENT & URL HELPERS ====================
+  const ua = navigator.userAgent || "";
+  const isLineBrowser = /\bLine\//i.test(ua);
+  const isInAppBrowser = /\b(Line\/|FBAN|FBAV|Instagram)/i.test(ua);
+  const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(ua);
+
+  function getBasePageUrl() {
+    return window.location.origin + window.location.pathname;
+  }
+
+  // Canonical link that forces LINE Chat to launch Safari/Chrome immediately
+  function getExternalInviteUrl(cardToken) {
+    const u = new URL(getBasePageUrl());
+    if (cardToken) {
+      u.searchParams.set("card", cardToken);
+    }
+    u.searchParams.set("openExternalBrowser", "1");
+    return u.toString();
+  }
+
   // ==================== STATE & NON-REPEATING POOLS ====================
   const STORAGE_NUMS_KEY = "siamsi2027_used_numbers_v1";
   const STORAGE_SLIPS_KEY = "siamsi2027_used_slips_v1";
@@ -15,12 +35,12 @@
   let holdRafId = null;
   let lastRattleTick = 0;
 
-  let currentResult = null; // { fortune, whisperLine, secretNumber }
+  let currentResult = null; // { fortune, whisperLine, secretNumber, cardToken }
 
   const MODE_LABELS = {
     all: "🌟 รวมคนสู้งานทุกสาย",
     frontline: "🩺 สายด่านหน้า & วอร์ด",
-    support: "🧪 สายสนับสนุนการแพทย์",
+    support: "🧪 สายสนับสนุนแพทย์",
     backoffice: "💼 สายเบื้องหลังพลังแกร่ง"
   };
 
@@ -38,21 +58,17 @@
   function saveUsedSet(key, setObj) {
     try {
       localStorage.setItem(key, JSON.stringify(Array.from(setObj)));
-    } catch (_) {
-      // Ignore private browsing quota issues
-    }
+    } catch (_) {}
   }
 
   const usedNumbers = loadUsedSet(STORAGE_NUMS_KEY);
   const usedSlipIds = loadUsedSet(STORAGE_SLIPS_KEY);
 
-  // Pick a non-repeating fortune matching selectedMode
   function drawUniqueFortune(mode) {
     const all = window.SIAMSI_FORTUNES || [];
     const pool = mode === "all" ? all : all.filter((f) => f.category === mode);
     let available = pool.filter((f) => !usedSlipIds.has(f.id));
 
-    // Reset slip pool for this category only when all slips in the category were seen
     if (available.length === 0) {
       pool.forEach((f) => usedSlipIds.delete(f.id));
       available = pool.slice();
@@ -64,14 +80,12 @@
     return chosen;
   }
 
-  // Generate a non-repeating 2-digit or 3-digit number embedded into a 1-line poetic sentence
   function drawUniqueWhisperLine() {
-    // Total possible: 100 two-digit ('00'..'99') + 1000 three-digit ('000'..'999') = 1100
     if (usedNumbers.size >= 1050) {
       usedNumbers.clear();
     }
 
-    let numStr = "";
+    let numStr = "89";
     let guard = 0;
     while (guard < 500) {
       guard++;
@@ -91,16 +105,50 @@
     usedNumbers.add(numStr);
     saveUsedSet(STORAGE_NUMS_KEY, usedNumbers);
 
-    const startsWithZero = numStr.startsWith("0");
-    const templates = startsWithZero
+    const isCode = numStr.startsWith("0") ? 1 : 0;
+    const templates = isCode
       ? window.WHISPER_TEMPLATES_CODE
       : window.WHISPER_TEMPLATES_GENERAL;
-    const tpl = templates[Math.floor(Math.random() * templates.length)];
-    const sentence = tpl.replace("{n}", numStr);
+    const tplIdx = Math.floor(Math.random() * templates.length);
+    const sentence = templates[tplIdx].replace("{n}", numStr);
 
     return {
       secretNumber: numStr,
+      isCode,
+      tplIdx,
       whisperLine: `✦ ${sentence} ✦`
+    };
+  }
+
+  function buildCardToken(fortuneId, isCode, tplIdx, secretNumber) {
+    return `${fortuneId}.${isCode}.${tplIdx}.${secretNumber}`;
+  }
+
+  function parseCardToken(token) {
+    if (!token || typeof token !== "string") return null;
+    const parts = token.split(".");
+    if (parts.length !== 4) return null;
+    const fortuneId = parseInt(parts[0], 10);
+    const isCode = parts[1] === "1" ? 1 : 0;
+    const tplIdx = parseInt(parts[2], 10);
+    const secretNumber = parts[3].replace(/[^0-9]/g, "").slice(0, 3);
+    if (!fortuneId || !secretNumber) return null;
+
+    const all = window.SIAMSI_FORTUNES || [];
+    const fortune = all.find((f) => f.id === fortuneId);
+    if (!fortune) return null;
+
+    const templates = isCode
+      ? window.WHISPER_TEMPLATES_CODE
+      : window.WHISPER_TEMPLATES_GENERAL;
+    const safeIdx = Math.abs(tplIdx) % templates.length;
+    const sentence = templates[safeIdx].replace("{n}", secretNumber);
+
+    return {
+      fortune,
+      secretNumber,
+      whisperLine: `✦ ${sentence} ✦`,
+      cardToken: buildCardToken(fortune.id, isCode, safeIdx, secretNumber)
     };
   }
 
@@ -133,7 +181,6 @@
     osc.stop(ctx.currentTime + 0.075);
   }
 
-  // Warm wooden bamboo stick clack sound
   function playBambooRattle(progressRatio) {
     const ctx = ensureAudio();
     if (!ctx) return;
@@ -163,7 +210,6 @@
     osc.stop(now + 0.065);
   }
 
-  // Festive Gacha Reveal Chime Arpeggio
   function playRevealFanfare(rarity) {
     const ctx = ensureAudio();
     if (!ctx) return;
@@ -189,6 +235,10 @@
   }
 
   // ==================== DOM ELEMENTS ====================
+  const lineBrowserBanner = document.getElementById("lineBrowserBanner");
+  const btnBannerExternal = document.getElementById("btnBannerExternal");
+  const btnCopyLink = document.getElementById("btnCopyLink");
+
   const screenIntro = document.getElementById("screenIntro");
   const screenShake = document.getElementById("screenShake");
   const screenResult = document.getElementById("screenResult");
@@ -236,6 +286,13 @@
 
   const btnSaveImage = document.getElementById("btnSaveImage");
   const btnPlayAgain = document.getElementById("btnPlayAgain");
+
+  const imagePreviewModal = document.getElementById("imagePreviewModal");
+  const modalBackdrop = document.getElementById("modalBackdrop");
+  const btnCloseModal = document.getElementById("btnCloseModal");
+  const modalCardImg = document.getElementById("modalCardImg");
+  const btnOpenCardExternal = document.getElementById("btnOpenCardExternal");
+
   const toastMsg = document.getElementById("toastMsg");
 
   function showToast(text) {
@@ -244,15 +301,69 @@
     clearTimeout(showToast._timer);
     showToast._timer = setTimeout(() => {
       toastMsg.classList.remove("show");
-    }, 2600);
+    }, 2700);
+  }
+
+  function syncExternalLinks() {
+    const token = currentResult ? currentResult.cardToken : null;
+    const extUrl = getExternalInviteUrl(token);
+    if (btnBannerExternal) btnBannerExternal.href = extUrl;
+    if (btnOpenCardExternal) btnOpenCardExternal.href = extUrl;
   }
 
   function showScreen(target) {
     [screenIntro, screenShake, screenResult].forEach((el) => {
       el.classList.toggle("active", el === target);
     });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    // Lock viewport height cleanly on Result screen so it never overflows bottom
+    document.body.classList.toggle("result-mode", target === screenResult);
+    window.scrollTo({ top: 0, behavior: "auto" });
   }
+
+  // If user is still inside LINE In-App Browser, display top 1-tap escape bar
+  if (isLineBrowser) {
+    lineBrowserBanner.classList.remove("hidden");
+    document.body.classList.add("has-line-banner");
+    syncExternalLinks();
+  }
+
+  // Copy / Share Link button (always shares ?openExternalBrowser=1 so recipients open Safari/Chrome directly!)
+  btnCopyLink.addEventListener("click", async () => {
+    playTapSound();
+    const inviteUrl = getExternalInviteUrl(null);
+    const shareText = `✨ เซียมซีคนสู้งาน 2027 รพ.สมิติเวชชลบุรี\nมาเขย่าเช็กดวงพลังบวกรับปีใหม่กัน!`;
+
+    if (navigator.share && !isLineBrowser && isMobileDevice) {
+      try {
+        await navigator.share({
+          title: "เซียมซีคนสู้งาน 2027",
+          text: shareText,
+          url: inviteUrl
+        });
+        return;
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
+      }
+    }
+
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(inviteUrl);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = inviteUrl;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      showToast("🔗 คัดลอกลิงก์ชวนเพื่อนแล้ว! (ส่งใน LINE ได้เลย)");
+    } catch (_) {
+      showToast("คัดลอกลิงก์: " + inviteUrl);
+    }
+  });
 
   // ==================== SOUND & MODE CONTROLS ====================
   soundToggle.addEventListener("click", () => {
@@ -288,7 +399,7 @@
   });
 
   // ==================== SHAKE & CHARGE MECHANICS ====================
-  const RING_CIRCUMFERENCE = 2 * Math.PI * 114; // ~716.28
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 114;
 
   function updateChargeVisuals() {
     const clamped = Math.max(0, Math.min(100, chargeProgress));
@@ -316,17 +427,14 @@
   function tickHoldCharge(timestamp) {
     if (!isHolding || isRevealing) return;
 
-    chargeProgress = Math.min(100, chargeProgress + 1.45);
+    chargeProgress = Math.min(100, chargeProgress + 1.5);
     updateChargeVisuals();
 
-    // Dynamic rattle sound & subtle haptic feedback
     const rattleInterval = Math.max(70, 145 - chargeProgress * 0.65);
     if (timestamp - lastRattleTick > rattleInterval) {
       lastRattleTick = timestamp;
       playBambooRattle(chargeProgress / 100);
-      if (navigator.vibrate) {
-        navigator.vibrate(12);
-      }
+      if (navigator.vibrate) navigator.vibrate(12);
     }
 
     if (chargeProgress >= 100) {
@@ -383,7 +491,6 @@
     }
   }
 
-  // Bind hold gestures on button & cylinder stage
   [btnHoldShake, cylinderTouchZone].forEach((el) => {
     el.addEventListener("pointerdown", startHolding);
   });
@@ -394,7 +501,6 @@
     boostChargeByStep(25);
   });
 
-  // DeviceMotion physical phone shake support
   let lastShakeTime = 0;
   function handleDeviceMotion(event) {
     if (!screenShake.classList.contains("active") || isRevealing) return;
@@ -439,42 +545,46 @@
     currentResult = {
       fortune,
       whisperLine: whisper.whisperLine,
-      secretNumber: whisper.secretNumber
+      secretNumber: whisper.secretNumber,
+      cardToken: buildCardToken(fortune.id, whisper.isCode, whisper.tplIdx, whisper.secretNumber)
     };
+    syncExternalLinks();
 
     holdBtnLabel.textContent = "🎉 ได้ใบมงคลแล้ว!";
     flyingStickNum.textContent = `ใบที่ ${fortune.id}`;
     flyingStick.classList.add("eject");
 
-    if (navigator.vibrate) {
-      navigator.vibrate([30, 50, 70]);
-    }
+    if (navigator.vibrate) navigator.vibrate([30, 50, 70]);
     playRevealFanfare(fortune.rarity);
     burstConfetti();
 
     setTimeout(() => {
       cylinderWrapper.classList.remove("is-shaking");
       flashOverlay.classList.add("flash");
-    }, 620);
+    }, 580);
 
     setTimeout(() => {
-      populateResultCard(currentResult);
-      showScreen(screenResult);
+      presentResultScreen(currentResult, true);
       flashOverlay.classList.remove("flash");
+    }, 900);
+  }
 
-      // Trigger 3D flip entrance
-      cardFlipper.style.transform = "";
-      cardFlipper.classList.remove("flip-entrance");
+  function presentResultScreen(result, animateFlip) {
+    populateResultCard(result);
+    showScreen(screenResult);
+
+    cardFlipper.style.transform = "";
+    cardFlipper.classList.remove("flip-entrance");
+    if (animateFlip) {
       void cardFlipper.offsetWidth;
       cardFlipper.classList.add("flip-entrance");
+    }
 
-      // Animate stat bars smoothly after card flips
-      setTimeout(() => {
-        statBar1.style.width = `${fortune.stats[0]}%`;
-        statBar2.style.width = `${fortune.stats[1]}%`;
-        statBar3.style.width = `${fortune.stats[2]}%`;
-      }, 320);
-    }, 950);
+    setTimeout(() => {
+      statBar1.style.width = `${result.fortune.stats[0]}%`;
+      statBar2.style.width = `${result.fortune.stats[1]}%`;
+      statBar3.style.width = `${result.fortune.stats[2]}%`;
+    }, animateFlip ? 280 : 80);
   }
 
   function populateResultCard(result) {
@@ -506,15 +616,34 @@
     showScreen(screenShake);
   });
 
+  // Restore exact drawn card when jumped from LINE In-App Browser -> Safari/Chrome
+  (function restoreCardFromUrlIfPresent() {
+    try {
+      const url = new URL(window.location.href);
+      const token = url.searchParams.get("card");
+      if (!token) return;
+      const restored = parseCardToken(token);
+      if (!restored) return;
+
+      currentResult = restored;
+      syncExternalLinks();
+      presentResultScreen(currentResult, false);
+
+      // Clean card parameter from URL bar so refresh starts fresh if desired
+      url.searchParams.delete("card");
+      window.history.replaceState({}, "", url.toString());
+    } catch (_) {}
+  })();
+
   // ==================== 3D INTERACTIVE CARD TILT & HOLO GLARE ====================
   function updateCardTilt(clientX, clientY) {
     const rect = cardStage.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const x = (clientX - rect.left) / rect.width; // 0..1
-    const y = (clientY - rect.top) / rect.height; // 0..1
+    const x = (clientX - rect.left) / rect.width;
+    const y = (clientY - rect.top) / rect.height;
 
-    const rotY = (x - 0.5) * 18;
-    const rotX = (0.5 - y) * 14;
+    const rotY = (x - 0.5) * 16;
+    const rotX = (0.5 - y) * 12;
 
     cardFlipper.classList.remove("flip-entrance");
     cardFlipper.style.transform = `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
@@ -534,7 +663,7 @@
   cardStage.addEventListener("pointerleave", resetCardTilt);
   cardStage.addEventListener("touchend", resetCardTilt, { passive: true });
 
-  // ==================== HIGH-DPI PNG POSTER RENDERER & LINE SHARE ====================
+  // ==================== HIGH-DPI PNG POSTER RENDERER ====================
   function drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -546,7 +675,6 @@
   }
 
   function wrapThaiText(ctx, text, maxWidth) {
-    // Use Intl.Segmenter for clean Thai word wrapping when available
     let tokens = [];
     if (typeof Intl !== "undefined" && Intl.Segmenter) {
       const seg = new Intl.Segmenter("th", { granularity: "word" });
@@ -570,7 +698,7 @@
     return lines;
   }
 
-  async function renderFortuneCardPNG(result) {
+  async function renderFortuneCardCanvas(result) {
     if (document.fonts && document.fonts.ready) {
       await document.fonts.ready;
     }
@@ -582,7 +710,6 @@
     const cardW = W - 132;
     const propBoxW = cardW - 128;
 
-    // Pre-measure dynamic text blocks so layout never overlaps
     const measureCanvas = document.createElement("canvas");
     const mCtx = measureCanvas.getContext("2d");
     mCtx.font = "700 48px 'Mali', 'Kanit', sans-serif";
@@ -618,14 +745,12 @@
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Decorative soft glowing circles
     const glow = ctx.createRadialGradient(W * 0.5, 220, 40, W * 0.5, 220, 520);
     glow.addColorStop(0, "rgba(255, 212, 118, 0.42)");
     glow.addColorStop(1, "rgba(255, 212, 118, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, 800);
 
-    // Top Kicker
     ctx.fillStyle = "#D23F31";
     ctx.font = "600 32px 'Kanit', sans-serif";
     ctx.textAlign = "center";
@@ -649,14 +774,12 @@
     drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 48);
     ctx.stroke();
 
-    // Inner Ornamental Frame
     drawRoundedRect(ctx, cardX + 26, cardY + 26, cardW - 52, cardH - 52, 34);
     ctx.lineWidth = 3;
     ctx.strokeStyle = "#E9C49A";
     ctx.stroke();
 
-    // 3. Header Pills (Main Stick Number & Rarity)
-    // Left pill: เซียมซีใบที่ XX
+    // 3. Header Pills
     drawRoundedRect(ctx, cardX + 64, cardY + 66, 290, 68, 34);
     ctx.fillStyle = "#FFF1DC";
     ctx.fill();
@@ -669,7 +792,6 @@
     ctx.textAlign = "center";
     ctx.fillText(`🎋 เซียมซีใบที่ ${fortune.id}`, cardX + 64 + 145, cardY + 111);
 
-    // Right pill: Rarity
     const badgeW = 320;
     const badgeX = cardX + cardW - 64 - badgeW;
     drawRoundedRect(ctx, badgeX, cardY + 66, badgeW, 68, 34);
@@ -796,7 +918,7 @@
       luckyTextY += 42;
     });
 
-    // 8. Single-Line Subtle Number Whisper Sentence (Positioned cleanly above footer)
+    // 8. Single-Line Subtle Number Whisper Sentence
     const whisperBoxY = cardY + cardH - 182;
     drawRoundedRect(ctx, propBoxX, whisperBoxY, propBoxW, 64, 18);
     ctx.fillStyle = "rgba(255, 241, 214, 0.8)";
@@ -813,38 +935,67 @@
     ctx.font = "700 30px 'Kanit', sans-serif";
     ctx.fillText("สวัสดีปีใหม่ 2027 แด่คนสู้งานชาว รพ.สมิติเวชชลบุรี", W / 2, footerY);
 
-    return new Promise((resolve) => {
-      canvas.toBlob((blob) => resolve(blob), "image/png");
-    });
+    return canvas;
   }
+
+  // ==================== SMART 3-LAYER SAVE & SHARE (SAFARI / CHROME / LINE WEBVIEW) ====================
+  function openImagePreviewModal(dataUrl) {
+    modalCardImg.src = dataUrl;
+    syncExternalLinks();
+    imagePreviewModal.classList.remove("hidden");
+  }
+
+  function closeImagePreviewModal() {
+    imagePreviewModal.classList.add("hidden");
+  }
+
+  btnCloseModal.addEventListener("click", closeImagePreviewModal);
+  modalBackdrop.addEventListener("click", closeImagePreviewModal);
 
   btnSaveImage.addEventListener("click", async () => {
     if (!currentResult) return;
     playTapSound();
     const originalText = btnSaveImage.innerHTML;
-    btnSaveImage.innerHTML = "<span>⏳ กำลังสร้างภาพการ์ดคมชัด...</span>";
+    btnSaveImage.innerHTML = "<span>⏳ กำลังสร้างรูป...</span>";
     btnSaveImage.disabled = true;
 
     try {
-      const blob = await renderFortuneCardPNG(currentResult);
-      if (!blob) throw new Error("Canvas export failed");
-
+      const canvas = await renderFortuneCardCanvas(currentResult);
+      const dataUrl = canvas.toDataURL("image/png");
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
       const fileName = `siamsi-2027-no${currentResult.fortune.id}.png`;
-      const file = new File([blob], fileName, { type: "image/png" });
+      const inviteUrl = getExternalInviteUrl(null);
 
-      // Prefer native mobile share sheet (shares straight to LINE on iOS/Android)
-      if (
-        navigator.canShare &&
-        navigator.canShare({ files: [file] }) &&
-        /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
-      ) {
-        await navigator.share({
-          title: "เซียมซีคนสู้งาน 2027",
-          text: "สวัสดีปีใหม่ 2027 แด่คนสู้งานชาว รพ.สมิติเวชชลบุรี ✨",
-          files: [file]
-        });
-        showToast("🎉 แชร์การ์ดมงคลเรียบร้อย!");
-      } else {
+      // 1) Try Native OS Share Sheet with Image File + ?openExternalBrowser=1 link
+      if (blob && isMobileDevice && navigator.canShare) {
+        const file = new File([blob], fileName, { type: "image/png" });
+        if (navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({
+              title: "เซียมซีคนสู้งาน 2027",
+              text: `✨ เซียมซีคนสู้งาน 2027 รพ.สมิติเวชชลบุรี\nลองเสี่ยงทายกัน 👉 ${inviteUrl}`,
+              files: [file]
+            });
+            showToast("🎉 แชร์/บันทึกการ์ดเรียบร้อย!");
+            return;
+          } catch (shareErr) {
+            if (shareErr && shareErr.name === "AbortError") {
+              return;
+            }
+            // Fall through to In-App Long-Press Image Modal if WebView blocked navigator.share!
+          }
+        }
+      }
+
+      // 2) If inside LINE / In-App WebView (or mobile browser without File Share API),
+      //    programmatic <a download> is blocked by WebView -> Show Long-Press Real <img> Sheet!
+      if (isInAppBrowser || isMobileDevice) {
+        openImagePreviewModal(dataUrl);
+        return;
+      }
+
+      // 3) Desktop Browser: Instant .png file download
+      if (blob) {
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
@@ -854,11 +1005,11 @@
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 3000);
         showToast("📸 บันทึกภาพการ์ดลงเครื่องเรียบร้อย!");
+      } else {
+        openImagePreviewModal(dataUrl);
       }
-    } catch (err) {
-      if (err && err.name !== "AbortError") {
-        showToast("บันทึกรูปไม่สำเร็จ ลองแคปหน้าจอแทนได้เลยครับ ✨");
-      }
+    } catch (_) {
+      showToast("ไม่สามารถสร้างไฟล์อัตโนมัติได้ กรุณาแคปหน้าจอแทนครับ ✨");
     } finally {
       btnSaveImage.innerHTML = originalText;
       btnSaveImage.disabled = false;
@@ -867,7 +1018,9 @@
 
   // ==================== AMBIENT FLOATING PETALS & SPARKLES ====================
   const ambientCanvas = document.getElementById("ambientCanvas");
+  const confettiCanvas = document.getElementById("confettiCanvas");
   const ambCtx = ambientCanvas.getContext("2d");
+  const confCtx = confettiCanvas.getContext("2d");
   let petals = [];
 
   function resizeCanvases() {
@@ -881,16 +1034,16 @@
   }
 
   function initPetals() {
-    const count = Math.min(26, Math.max(14, Math.floor(window.innerWidth / 28)));
+    const count = Math.min(24, Math.max(12, Math.floor(window.innerWidth / 30)));
     petals = Array.from({ length: count }, () => ({
       x: Math.random() * window.innerWidth,
       y: Math.random() * window.innerHeight,
-      size: 4 + Math.random() * 6,
-      speedY: 0.35 + Math.random() * 0.65,
-      swayAmp: 0.4 + Math.random() * 0.8,
+      size: 4 + Math.random() * 5.5,
+      speedY: 0.35 + Math.random() * 0.6,
+      swayAmp: 0.4 + Math.random() * 0.75,
       phase: Math.random() * Math.PI * 2,
       rot: Math.random() * Math.PI * 2,
-      rotSpeed: (Math.random() - 0.5) * 0.025,
+      rotSpeed: (Math.random() - 0.5) * 0.024,
       isGold: Math.random() < 0.42
     }));
   }
@@ -916,7 +1069,6 @@
       ambCtx.rotate(p.rot);
 
       if (p.isGold) {
-        // Warm golden sparkle diamond
         ambCtx.fillStyle = "rgba(243, 178, 56, 0.45)";
         ambCtx.beginPath();
         ambCtx.moveTo(0, -p.size * 0.8);
@@ -926,7 +1078,6 @@
         ambCtx.closePath();
         ambCtx.fill();
       } else {
-        // Cozy sakura / peach petal
         ambCtx.fillStyle = "rgba(255, 148, 130, 0.38)";
         ambCtx.beginPath();
         ambCtx.ellipse(0, 0, p.size, p.size * 0.58, 0, 0, Math.PI * 2);
@@ -939,24 +1090,22 @@
   }
 
   // ==================== CELEBRATION CONFETTI ====================
-  const confettiCanvas = document.getElementById("confettiCanvas");
-  const confCtx = confettiCanvas.getContext("2d");
   let confettiPieces = [];
   let confettiAnimating = false;
 
   function burstConfetti() {
     const colors = ["#FF6B57", "#F6B333", "#FFD97D", "#45BE93", "#FF9B85", "#FFF0C2"];
     const cx = window.innerWidth / 2;
-    const cy = window.innerHeight * 0.42;
+    const cy = window.innerHeight * 0.4;
 
-    for (let i = 0; i < 85; i++) {
+    for (let i = 0; i < 80; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const speed = 4 + Math.random() * 10;
+      const speed = 4 + Math.random() * 9.5;
       confettiPieces.push({
         x: cx,
         y: cy,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 4.5,
+        vy: Math.sin(angle) * speed - 4.2,
         w: 7 + Math.random() * 6,
         h: 5 + Math.random() * 5,
         color: colors[Math.floor(Math.random() * colors.length)],
@@ -982,7 +1131,7 @@
     for (const p of confettiPieces) {
       p.x += p.vx;
       p.y += p.vy;
-      p.vy += 0.24; // gravity
+      p.vy += 0.24;
       p.vx *= 0.985;
       p.rot += p.vRot;
       p.alpha -= 0.009;
